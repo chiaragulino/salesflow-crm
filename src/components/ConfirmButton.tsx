@@ -21,7 +21,6 @@ export function ConfirmButton({
     return (
       <button
         type="button"
-        className="danger"
         aria-label={ariaLabel}
         onClick={() => setAsking(true)}
       >

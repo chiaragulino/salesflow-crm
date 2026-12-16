@@ -7,6 +7,7 @@ import { ArchiveFilter } from './Archive.tsx'
 import { CompanyDialog } from './CompanyDialog.tsx'
 import { UndoMerge } from './MergeCompany.tsx'
 import { OwnerFilter } from './OwnerOptions.tsx'
+import { PageHead } from './PageHead.tsx'
 
 export function Companies({ crm }: { crm: Crm }) {
   const [query, setQuery] = useState('')
@@ -39,12 +40,11 @@ export function Companies({ crm }: { crm: Crm }) {
 
   return (
     <>
-      <div className="page-head">
-        <h1>Aziende</h1>
+      <PageHead title="Aziende">
         <button className="primary" onClick={() => setEditing('new')}>
           Nuova azienda
         </button>
-      </div>
+      </PageHead>
 
       <UndoMerge crm={crm} />
 
@@ -76,40 +76,42 @@ export function Companies({ crm }: { crm: Crm }) {
             : 'Nessuna azienda corrisponde a ricerca e filtri.'}
         </p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Azienda</th>
-              <th>Commerciale</th>
-              <th className="wide-only number">Contatti</th>
-              <th className="number">Trattative aperte</th>
-              <th className="wide-only number">Valore vinto</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ company, contacts, open, won, similar }) => (
-              <tr key={company.id}>
-                <td>
-                  <button className="link" onClick={() => setEditing(company.id)}>
-                    {company.name}
-                  </button>
-                  <div>
-                    {[company.industry, company.location].filter(Boolean).join(', ')}
-                  </div>
-                  {similar && <div className="late">Possibile doppione</div>}
-                </td>
-                <td>{ownerName(crm.salespeople, company.ownerId)}</td>
-                <td className="wide-only number">{contacts}</td>
-                <td className="number">
-                  {open.length > 0
-                    ? `${formatEuro(totalValue(open))} (${open.length})`
-                    : 'Nessuna'}
-                </td>
-                <td className="wide-only number">{formatEuro(totalValue(won))}</td>
+        <div className="card table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Azienda</th>
+                <th>Commerciale</th>
+                <th className="wide-only number">Contatti</th>
+                <th className="number">Trattative aperte</th>
+                <th className="wide-only number">Valore vinto</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map(({ company, contacts, open, won, similar }) => (
+                <tr key={company.id}>
+                  <td>
+                    <button className="link" onClick={() => setEditing(company.id)}>
+                      {company.name}
+                    </button>
+                    <div>
+                      {[company.industry, company.location].filter(Boolean).join(', ')}
+                    </div>
+                    {similar && <div className="late">Possibile doppione</div>}
+                  </td>
+                  <td>{ownerName(crm.salespeople, company.ownerId)}</td>
+                  <td className="wide-only number">{contacts}</td>
+                  <td className="number">
+                    {open.length > 0
+                      ? `${formatEuro(totalValue(open))} (${open.length})`
+                      : 'Nessuna'}
+                  </td>
+                  <td className="wide-only number">{formatEuro(totalValue(won))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {editing && (

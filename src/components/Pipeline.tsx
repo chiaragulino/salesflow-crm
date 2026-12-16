@@ -18,6 +18,7 @@ import { companyName } from '../crm/companies.ts'
 import { scoreOpportunity } from '../crm/scoring.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { LossDialog } from './LossDialog.tsx'
+import { PageHead } from './PageHead.tsx'
 import { OpportunityDialog } from './OpportunityDialog.tsx'
 
 export function Pipeline({ crm }: { crm: Crm }) {
@@ -41,19 +42,19 @@ export function Pipeline({ crm }: { crm: Crm }) {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Pipeline</h1>
-          <p>
+      <PageHead
+        title="Trattative"
+        subtitle={
+          <>
             {open.length} {open.length === 1 ? 'trattativa aperta' : 'trattative aperte'},{' '}
             {formatEuro(totalValue(open))}. Valore ponderato per probabilità:{' '}
             {formatEuro(weightedValue(open))}
-          </p>
-          <p>
+            <br />
             Fuori dalla pipeline aperta, da sempre: vinte {valueIn('vinto')}, perse{' '}
             {valueIn('perso')}
-          </p>
-        </div>
+          </>
+        }
+      >
         <button
           className="primary"
           disabled={noContacts}
@@ -61,7 +62,7 @@ export function Pipeline({ crm }: { crm: Crm }) {
         >
           Nuova trattativa
         </button>
-      </div>
+      </PageHead>
       {noContacts && (
         <p className="empty">
           Prima di creare una trattativa, <a href="#contatti">aggiungi un contatto</a>.

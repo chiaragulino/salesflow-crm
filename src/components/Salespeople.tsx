@@ -3,8 +3,8 @@ import { metricsOf, noFilters } from '../crm/analytics.ts'
 import type { Salesperson } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { ConfirmButton } from './ConfirmButton.tsx'
-import { DataBackup } from './DataBackup.tsx'
 import { FormDialog } from './FormDialog.tsx'
+import { PageHead } from './PageHead.tsx'
 
 export function Salespeople({ crm }: { crm: Crm }) {
   // Id del commerciale aperto, oppure 'new'
@@ -12,83 +12,79 @@ export function Salespeople({ crm }: { crm: Crm }) {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Commerciali</h1>
-          <p>
-            Un commerciale disattivato resta dove è già assegnato, ma non si può
-            più scegliere.
-          </p>
-        </div>
+      <PageHead
+        title="Commerciali"
+        subtitle="Un commerciale disattivato resta dove è già assegnato, ma non si può più scegliere."
+      >
         <button className="primary" onClick={() => setEditing('new')}>
           Nuovo commerciale
         </button>
-      </div>
+      </PageHead>
 
       {crm.salespeople.length === 0 ? (
         <p className="empty">Non ci sono commerciali. Aggiungi il primo.</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Commerciale</th>
-              <th>Stato</th>
-              <th className="wide-only number">Contatti assegnati</th>
-              <th className="wide-only number">Trattative aperte</th>
-              <th className="number">Azioni</th>
-            </tr>
-          </thead>
-          <tbody>
-            {crm.salespeople.map((item) => {
-              const { contacts, open } = metricsOf(crm, {
-                ...noFilters,
-                owner: item.id,
-              })
-              return (
-                <tr key={item.id}>
-                  <td>
-                    <button className="link" onClick={() => setEditing(item.id)}>
-                      {item.name}
-                    </button>
-                    <div className="email">{item.email}</div>
-                  </td>
-                  <td>{item.active ? 'Attivo' : 'Disattivato'}</td>
-                  <td className="wide-only number">{contacts}</td>
-                  <td className="wide-only number">{open}</td>
-                  <td className="number">
-                    {item.active ? (
-                      <ConfirmButton
-                        label="Disattiva"
-                        ariaLabel={`Disattiva ${item.name}`}
-                        question={
-                          contacts + open === 0
-                            ? 'Nessun contatto o trattativa aperta assegnati.'
-                            : `Contatti: ${contacts}, trattative aperte: ${open}. Restano assegnati finché non li cambi.`
-                        }
-                        confirmLabel="Sì, disattiva"
-                        onConfirm={() =>
-                          crm.saveSalesperson({ ...item, active: false })
-                        }
-                      />
-                    ) : (
-                      <button
-                        aria-label={`Riattiva ${item.name}`}
-                        onClick={() =>
-                          crm.saveSalesperson({ ...item, active: true })
-                        }
-                      >
-                        Riattiva
+        <div className="card table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Commerciale</th>
+                <th>Stato</th>
+                <th className="wide-only number">Contatti assegnati</th>
+                <th className="wide-only number">Trattative aperte</th>
+                <th className="number">Azioni</th>
+              </tr>
+            </thead>
+            <tbody>
+              {crm.salespeople.map((item) => {
+                const { contacts, open } = metricsOf(crm, {
+                  ...noFilters,
+                  owner: item.id,
+                })
+                return (
+                  <tr key={item.id}>
+                    <td>
+                      <button className="link" onClick={() => setEditing(item.id)}>
+                        {item.name}
                       </button>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+                      <div className="email">{item.email}</div>
+                    </td>
+                    <td>{item.active ? 'Attivo' : 'Disattivato'}</td>
+                    <td className="wide-only number">{contacts}</td>
+                    <td className="wide-only number">{open}</td>
+                    <td className="number">
+                      {item.active ? (
+                        <ConfirmButton
+                          label="Disattiva"
+                          ariaLabel={`Disattiva ${item.name}`}
+                          question={
+                            contacts + open === 0
+                              ? 'Nessun contatto o trattativa aperta assegnati.'
+                              : `Contatti: ${contacts}, trattative aperte: ${open}. Restano assegnati finché non li cambi.`
+                          }
+                          confirmLabel="Sì, disattiva"
+                          onConfirm={() =>
+                            crm.saveSalesperson({ ...item, active: false })
+                          }
+                        />
+                      ) : (
+                        <button
+                          aria-label={`Riattiva ${item.name}`}
+                          onClick={() =>
+                            crm.saveSalesperson({ ...item, active: true })
+                          }
+                        >
+                          Riattiva
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
-
-      <DataBackup crm={crm} />
 
       {editing && (
         <SalespersonDialog

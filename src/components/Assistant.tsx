@@ -13,6 +13,7 @@ import type { Crm } from '../crm/useCrm.ts'
 import { usePersistentState } from '../usePersistentState.ts'
 import { CallAnalyzer } from './CallAnalyzer.tsx'
 import { DraftEditor } from './DraftEditor.tsx'
+import { PageHead } from './PageHead.tsx'
 
 /** Bozza aperta e modifiche non ancora salvate: resistono anche al refresh. */
 type DraftsInProgress = {
@@ -124,15 +125,10 @@ export function Assistant({ crm }: { crm: Crm }) {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Assistente</h1>
-          <p>
-            Assistente simulato: usa regole fisse e modelli di testo, non un
-            modello AI.
-          </p>
-        </div>
-      </div>
+      <PageHead
+        title="Assistente"
+        subtitle="Assistente simulato: usa regole fisse e modelli di testo, non un modello AI."
+      />
 
       {crm.contacts.length === 0 ? (
         <p className="empty">
@@ -149,7 +145,7 @@ export function Assistant({ crm }: { crm: Crm }) {
           {suggestions.length === 0 ? (
             <p className="empty">
               Nessuna trattativa aperta su cui dare suggerimenti.{' '}
-              <a href="#pipeline">Vai alla pipeline</a>.
+              <a href="#trattative">Vai alle trattative</a>.
             </p>
           ) : (
             <ul className="suggestions">

@@ -28,6 +28,7 @@ import { Bars } from './Bars.tsx'
 import { Bottlenecks } from './Bottlenecks.tsx'
 import { ContactDialog } from './ContactDialog.tsx'
 import { DashboardFilters } from './DashboardFilters.tsx'
+import { PageHead } from './PageHead.tsx'
 import { OpportunityDialog } from './OpportunityDialog.tsx'
 import { TeamPerformance } from './TeamPerformance.tsx'
 
@@ -185,9 +186,7 @@ export function Dashboard({ crm }: { crm: Crm }) {
 
   return (
     <>
-      <div className="page-head">
-        <h1>Dashboard</h1>
-      </div>
+      <PageHead title="Dashboard" />
 
       <DashboardFilters crm={crm} filters={filters} onChange={setFilters} />
 
@@ -206,7 +205,7 @@ export function Dashboard({ crm }: { crm: Crm }) {
           <h2 id="stage-title">Valore aperto per fase</h2>
           {open.length === 0 ? (
             <p className="empty">
-              Nessuna trattativa aperta. <a href="#pipeline">Vai alla pipeline</a>.
+              Nessuna trattativa aperta. <a href="#trattative">Vai alle trattative</a>.
             </p>
           ) : (
             <Bars

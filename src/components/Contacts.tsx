@@ -16,6 +16,7 @@ import { ArchiveFilter } from './Archive.tsx'
 import { CompanyDialog } from './CompanyDialog.tsx'
 import { ContactDialog } from './ContactDialog.tsx'
 import { OwnerFilter } from './OwnerOptions.tsx'
+import { PageHead } from './PageHead.tsx'
 
 export function Contacts({ crm }: { crm: Crm }) {
   const [query, setQuery] = useState('')
@@ -51,12 +52,11 @@ export function Contacts({ crm }: { crm: Crm }) {
 
   return (
     <>
-      <div className="page-head">
-        <h1>Contatti</h1>
+      <PageHead title="Contatti">
         <button className="primary" onClick={() => setEditing('new')}>
           Nuovo contatto
         </button>
-      </div>
+      </PageHead>
 
       <div className="filters">
         <input
@@ -98,62 +98,64 @@ export function Contacts({ crm }: { crm: Crm }) {
             : 'Nessun contatto corrisponde a ricerca e filtri.'}
         </p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Contatto</th>
-              <th>Stato</th>
-              <th>Commerciale</th>
-              <th className="wide-only">Ultimo contatto</th>
-              <th className="wide-only number">Trattative aperte</th>
-              <th className="number">Punteggio</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ contact, company, score, open }) => (
-              <tr key={contact.id}>
-                <td>
-                  <button className="link" onClick={() => setEditing(contact.id)}>
-                    {contact.name}
-                  </button>
-                  <div>
-                    {company ? (
-                      <button
-                        className="link"
-                        aria-label={`Azienda ${company}`}
-                        onClick={() => setCompanyId(contact.companyId)}
-                      >
-                        {company}
-                      </button>
-                    ) : (
-                      'Nessuna azienda'
-                    )}
-                  </div>
-                </td>
-                <td>
-                  {contactStatuses.find((item) => item.id === contact.status)?.label}
-                </td>
-                <td className={contact.ownerId === null ? 'late' : undefined}>
-                  {ownerName(crm.salespeople, contact.ownerId)}
-                </td>
-                <td className="wide-only">{formatDate(contact.lastContact)}</td>
-                <td className="wide-only number">
-                  {open.length > 0
-                    ? `${formatEuro(totalValue(open))} (${open.length})`
-                    : 'Nessuna'}
-                </td>
-                <td className="number">
-                  <strong>
-                    {score.total}/{score.max}
-                  </strong>
-                  <div className={`level ${score.level.toLowerCase()}`}>
-                    {score.level}
-                  </div>
-                </td>
+        <div className="card table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Contatto</th>
+                <th>Stato</th>
+                <th>Commerciale</th>
+                <th className="wide-only">Ultimo contatto</th>
+                <th className="wide-only number">Trattative aperte</th>
+                <th className="number">Punteggio</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map(({ contact, company, score, open }) => (
+                <tr key={contact.id}>
+                  <td>
+                    <button className="link" onClick={() => setEditing(contact.id)}>
+                      {contact.name}
+                    </button>
+                    <div>
+                      {company ? (
+                        <button
+                          className="link"
+                          aria-label={`Azienda ${company}`}
+                          onClick={() => setCompanyId(contact.companyId)}
+                        >
+                          {company}
+                        </button>
+                      ) : (
+                        'Nessuna azienda'
+                      )}
+                    </div>
+                  </td>
+                  <td>
+                    {contactStatuses.find((item) => item.id === contact.status)?.label}
+                  </td>
+                  <td className={contact.ownerId === null ? 'late' : undefined}>
+                    {ownerName(crm.salespeople, contact.ownerId)}
+                  </td>
+                  <td className="wide-only">{formatDate(contact.lastContact)}</td>
+                  <td className="wide-only number">
+                    {open.length > 0
+                      ? `${formatEuro(totalValue(open))} (${open.length})`
+                      : 'Nessuna'}
+                  </td>
+                  <td className="number">
+                    <strong>
+                      {score.total}/{score.max}
+                    </strong>
+                    <div className={`level ${score.level.toLowerCase()}`}>
+                      {score.level}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {companyId && (

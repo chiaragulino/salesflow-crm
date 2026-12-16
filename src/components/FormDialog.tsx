@@ -71,7 +71,7 @@ export function FormDialog({
       </form>
       {details}
       {outdated && (
-        <p className="save-error" role="alert">
+        <p className="notice danger" role="alert">
           I dati sono cambiati in un'altra scheda del browser. Se salvi, i campi
           di questa finestra sostituiscono quelli nuovi: per vederli, annulla e
           riapri.

@@ -28,7 +28,7 @@ blocca l'app: i testi essenziali diventano "da completare", le date illeggibili
 restano vuote e si leggono "n.d.". L'app elenca cosa controllare e conserva
 l'originale in `salesflow-crm-v3-prima-della-riparazione`.
 
-Nella sezione Commerciali si possono esportare tutti i dati in un file e
+Nella sezione Dati e copie si possono esportare tutti i dati in un file e
 reimportarli. L'importazione sostituisce i dati attuali, chiede conferma e ne
 conserva una copia in `salesflow-crm-v3-prima-dell-importazione`, ripristinabile.
 Il file non comprende le soglie e il lavoro non salvato nell'Assistente.
@@ -105,8 +105,8 @@ da quel momento non segue più la fase, finché la trattativa non si chiude.
 
 ## Performance
 
-Tutti i calcoli sono in `src/crm/analytics.ts` e partono dai dati della
-Pipeline. Le trattative contano per il loro responsabile, non per quello del
+Tutti i calcoli sono in `src/crm/analytics.ts` e partono dalle
+trattative. Le trattative contano per il loro responsabile, non per quello del
 contatto. I filtri (commerciale, fase, stato, periodo) valgono per tutta la
 Dashboard.
 
