@@ -1,7 +1,7 @@
 import { newCompany } from './companies.ts'
 import { callOutcomes, contactStatuses, sources, stageInfo, stages } from './model.ts'
 import type { Company } from './model.ts'
-import { prospectStatuses } from './prospects.ts'
+import { postGoals, postKinds, postPillars, postStatuses } from './posts.ts'
 
 export type Raw = Record<string, unknown>
 
@@ -288,44 +288,32 @@ export function repair(raw: Raw, note: Note): Raw {
     return [{ ...item, ownerId: text(item.ownerId) || null, reason: text(item.reason) }]
   })
 
-  const prospects = records('prospects', 'Prospect').map((item) => {
-    const name = required(item.name, 'Prospect da completare', 'Prospect', 'nome')
-    const where = `Prospect "${name}"`
+  const posts = records('posts', 'Post').map((item) => {
+    const title = required(item.title, 'Post da completare', 'Post', 'titolo')
+    const where = `Post "${title}"`
     checkOwner(item, where)
-    const contactId = isContact(item.contactId) ? item.contactId : null
-    if (item.contactId && !contactId) note(`${where}: il contatto collegato non esiste più`)
-    const valid = prospectStatuses.some((status) => status.id === item.status)
-    if (!valid) note(`${where}: stato non valido, impostato Da contattare`)
-    const saved = Array.isArray(item.interactions) ? item.interactions : []
-    const interactions = saved
-      .filter((entry) => isRecord(entry) && isDate(entry.date))
-      .map((entry) => ({
-        ...entry,
-        id: text(entry.id) || crypto.randomUUID(),
-        kind: text(entry.kind) || 'Altro',
-        text: text(entry.text),
-      }))
-    if (!Array.isArray(item.interactions) || interactions.length < saved.length) {
-      note(`${where}: interazioni incomplete`)
+    const choice = (list: readonly { id: string }[], value: unknown, what: string) => {
+      if (list.some((other) => other.id === value)) return value
+      note(`${where}: ${what} da controllare`)
+      return list[0].id
     }
+    const day = isDate(item.date) ? item.date : ''
+    const status = choice(postStatuses, item.status, 'stato')
+    // Senza una data può essere solo una bozza.
+    const undated = day === '' && status !== 'bozza'
+    if (undated || (day === '' && item.date !== '')) note(`${where}: data da completare`)
     return {
       ...item,
-      name,
-      role: text(item.role),
-      company: text(item.company),
-      linkedin: text(item.linkedin),
+      title,
+      kind: choice(postKinds, item.kind, 'tipologia'),
+      goal: choice(postGoals, item.goal, 'obiettivo'),
+      pillar: choice(postPillars, item.pillar, 'pilastro'),
+      audience: text(item.audience),
+      text: text(item.text),
+      cta: text(item.cta),
+      date: day,
       ownerId: text(item.ownerId) || null,
-      status: !valid
-        ? 'da-contattare'
-        : item.status === 'convertito' && !contactId
-          ? 'in-conversazione'
-          : item.status,
-      nextStep: text(item.nextStep),
-      nextDate: isDate(item.nextDate) ? item.nextDate : '',
-      notes: text(item.notes),
-      contactId,
-      createdOn: optionalDay(item.createdOn),
-      interactions,
+      status: undated ? 'bozza' : status,
     }
   })
 
@@ -351,7 +339,8 @@ export function repair(raw: Raw, note: Note): Raw {
     activities,
     appointments,
     callList,
-    prospects,
+    // Assenti nei dati di prima del calendario: li completa storage.ts.
+    ...(raw.posts !== undefined && { posts }),
     drafts,
   }
 }

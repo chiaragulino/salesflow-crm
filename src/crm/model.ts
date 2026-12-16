@@ -211,27 +211,29 @@ export type CallTarget = {
 }
 
 /**
- * Persona individuata su LinkedIn. Non è un contatto e non entra negli
- * indicatori finché non viene portata nel CRM con una conferma.
+ * Contenuto per LinkedIn. Si prepara e si segna a mano: l'app non pubblica e non
+ * legge nulla da LinkedIn. Le etichette delle scelte sono in posts.ts.
  */
-export type Prospect = {
+export type Post = {
   id: string
-  name: string
-  role: string
-  /** Testo libero: diventa un'azienda solo con il contatto */
-  company: string
-  linkedin: string
+  title: string
+  /** Tipologia, la stessa dei template */
+  kind:
+    | 'thought-leadership'
+    | 'educativo'
+    | 'caso-studio'
+    | 'storytelling'
+    | 'novita'
+    | 'team'
+  goal: 'brand' | 'visibilita' | 'autorevolezza' | 'racconto' | 'relazioni'
+  pillar: 'competenze' | 'progetti' | 'persone' | 'azienda'
+  audience: string
+  text: string
+  cta: string
+  /** Vuota solo per una bozza ancora senza data */
+  date: string
   ownerId: string | null
-  status: 'da-contattare' | 'contattato' | 'in-conversazione' | 'convertito' | 'scartato'
-  nextStep: string
-  /** Vuota se non c'è una data */
-  nextDate: string
-  notes: string
-  /** Contatto del CRM a cui è collegato */
-  contactId: string | null
-  createdOn: string | null
-  /** Registrate a mano: l'app non legge nulla da LinkedIn */
-  interactions: { id: string; date: string; kind: string; text: string }[]
+  status: 'bozza' | 'programmato' | 'pubblicato'
 }
 
 export type EmailDraft = {
@@ -254,7 +256,7 @@ export type CrmData = {
   activities: Activity[]
   appointments: Appointment[]
   callList: CallTarget[]
-  prospects: Prospect[]
+  posts: Post[]
   drafts: EmailDraft[]
 }
 

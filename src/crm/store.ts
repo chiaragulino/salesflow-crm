@@ -16,7 +16,6 @@ import {
   withStage,
   withStageData,
 } from './model.ts'
-import { lastTouch } from './prospects.ts'
 import type {
   Activity,
   Appointment,
@@ -26,7 +25,7 @@ import type {
   CrmData,
   EmailDraft,
   Opportunity,
-  Prospect,
+  Post,
   Salesperson,
   Stage,
 } from './model.ts'
@@ -228,11 +227,6 @@ export function deleteContact(data: CrmData, id: string): CrmData {
     contacts: data.contacts.filter((contact) => contact.id !== id),
     activities: data.activities.filter(keep),
     callList: data.callList.filter(keep),
-    prospects: data.prospects.map((item) =>
-      item.contactId === id
-        ? { ...item, contactId: null, status: 'in-conversazione' as const }
-        : item,
-    ),
     drafts: data.drafts.filter(keep),
   }
 }
@@ -414,49 +408,20 @@ export function removeCallTarget(data: CrmData, id: string): CrmData {
   return { ...data, callList: data.callList.filter((item) => item.id !== id) }
 }
 
-export function saveProspect(data: CrmData, prospect: Prospect): CrmData {
-  return { ...data, prospects: upsert(data.prospects, prospect) }
+export function savePost(data: CrmData, post: Post): CrmData {
+  return { ...data, posts: upsert(data.posts, post) }
 }
 
-/** Il contatto del CRM, se c'è, resta. */
-export function deleteProspect(data: CrmData, id: string): CrmData {
-  return { ...data, prospects: data.prospects.filter((item) => item.id !== id) }
+export function deletePost(data: CrmData, id: string): CrmData {
+  return { ...data, posts: data.posts.filter((item) => item.id !== id) }
 }
 
-/**
- * Porta un prospect nel CRM: lo collega a un contatto esistente, che non viene
- * modificato, oppure ne crea uno con provenienza LinkedIn.
- */
-export function convertProspect(
-  data: CrmData,
-  id: string,
-  existingId: string | null,
-): CrmData {
-  const prospect = data.prospects.find((item) => item.id === id)
-  if (!prospect || prospect.contactId) return data
-  if (existingId && !data.contacts.some((item) => item.id === existingId)) return data
-  const contactId = existingId ?? crypto.randomUUID()
-  const next = existingId
+/** Cambia giorno. La data di un post pubblicato è un fatto: non si sposta. */
+export function movePost(data: CrmData, id: string, date: string): CrmData {
+  const post = data.posts.find((item) => item.id === id)
+  return !post || post.status === 'pubblicato' || post.date === date
     ? data
-    : saveContact(
-        data,
-        {
-          id: contactId,
-          name: prospect.name,
-          companyId: null,
-          role: prospect.role,
-          email: '',
-          phone: '',
-          status: 'lead',
-          source: 'LinkedIn',
-          lastContact: lastTouch(prospect),
-          ownerId: prospect.ownerId,
-          linkedin: prospect.linkedin,
-          archivedOn: null,
-        },
-        prospect.company,
-      )
-  return saveProspect(next, { ...prospect, contactId, status: 'convertito' })
+    : savePost(data, { ...post, date })
 }
 
 export function deleteActivity(data: CrmData, id: string): CrmData {

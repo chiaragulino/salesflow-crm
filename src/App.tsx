@@ -139,7 +139,7 @@ function App() {
           ) : current.id === 'dialer' ? (
             <Dialer crm={crm} />
           ) : current.id === 'linkedin' ? (
-            <LinkedIn crm={crm} />
+            <LinkedIn crm={crm} area={current.area} />
           ) : current.id === 'settings' ? (
             <Settings crm={crm} area={current.area} />
           ) : (

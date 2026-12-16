@@ -15,7 +15,7 @@ import {
   totalValue,
   withStage,
 } from '../src/crm/model.ts'
-import type { Activity, Appointment, CrmData, Opportunity, Prospect } from '../src/crm/model.ts'
+import type { Activity, Appointment, CrmData, Opportunity, Post } from '../src/crm/model.ts'
 import {
   bottlenecks,
   defaultThresholds,
@@ -32,7 +32,7 @@ import { advancedDeals, lossesByReason, reportMetrics, weeksUntil } from '../src
 import { reminders, todayView } from '../src/crm/today.ts'
 import { dialerView, shiftWeek, suggestTargets } from '../src/crm/calls.ts'
 import { defaultPreferences, isWorkday, readPreferences } from '../src/crm/preferences.ts'
-import { sameContacts } from '../src/crm/prospects.ts'
+import { calendarDays, postKinds, postTemplates, shiftMonth, sortedPosts } from '../src/crm/posts.ts'
 import { scoreContact, scoreOpportunity } from '../src/crm/scoring.ts'
 import { createDemoData } from '../src/crm/seed.ts'
 import {
@@ -48,6 +48,7 @@ import { readBackup, writeBackup } from '../src/crm/backup.ts'
 import { openSession } from '../src/crm/session.ts'
 import {
   BEFORE_MERGE_KEY,
+  BEFORE_POSTS_KEY,
   BEFORE_REPAIR_KEY,
   DAMAGED_KEY,
   DATA_KEY,
@@ -1236,9 +1237,9 @@ const call = (changes: Partial<Activity> = {}): Activity => ({
   status: 'completata', ownerId: 's1', outcome: 'interessato', notes: '', ...changes,
 })
 
-const prospect = (changes: Partial<Prospect> = {}): Prospect => ({
-  id: 'p1', name: 'Nome Inventato', role: 'Titolare', company: 'Azienda Inventata', linkedin: '', ownerId: 's2', status: 'contattato',
-  nextStep: '', nextDate: '', notes: '', contactId: null, createdOn: dateFromToday(-5), interactions: [], ...changes,
+const post = (changes: Partial<Post> = {}): Post => ({
+  id: 'p1', title: 'Titolo', kind: 'educativo', goal: 'brand', pillar: 'azienda', audience: '', text: '', cta: '',
+  date: '2026-12-21', ownerId: 's2', status: 'programmato', ...changes,
 })
 
 test('una chiamata senza risposta conta come tentativo ma non come contatto', () => {
@@ -1317,63 +1318,76 @@ test("l'autore di un'attività resta dopo riassegnazione e disattivazione, e non
   assert.ok(!('ownerId' in store.saveActivity(data, { ...saved, status: 'pianificata' }).activities.find((item) => item.id === 'n1')!))
 })
 
-test('un prospect diventa un contatto solo una volta e non tocca gli indicatori', () => {
-  const start = createDemoData()
-  let data = store.saveProspect(start, prospect({ interactions: [{ id: 'i1', date: dateFromToday(-2), kind: 'Altro', text: '' }] }))
+test('i post si salvano, si spostano e si eliminano senza toccare il resto del CRM', () => {
+  const start = { ...createDemoData(), posts: [] }
+  let data = store.savePost(start, post())
+  data = store.savePost(data, post({ id: 'p2', status: 'pubblicato', date: '2026-12-01' }))
+  data = store.movePost(data, 'p1', '2026-12-23')
+  assert.deepEqual(data.posts.map((item) => item.date), ['2026-12-23', '2026-12-01'])
+  // Un post pubblicato non si sposta, e uno inesistente non crea nulla.
+  assert.equal(store.movePost(data, 'p2', '2026-12-24'), data)
+  assert.equal(store.movePost(data, 'sparito', '2026-12-24'), data)
   assert.deepEqual(metricsOf(data, noFilters), metricsOf(start, noFilters))
   assert.deepEqual(todayView(data, ALL_OWNERS, defaultThresholds), todayView(start, ALL_OWNERS, defaultThresholds))
-
-  data = store.convertProspect(data, 'p1', null)
-  const id = data.prospects[0].contactId!
-  const contact = contactOf(data, id)
-  assert.deepEqual([contact.source, contact.status, contact.ownerId, contact.lastContact], ['LinkedIn', 'lead', 's2', dateFromToday(-2)])
-  assert.equal(companyName(data.companies, contact.companyId), 'Azienda Inventata')
-  assert.equal(data.prospects[0].status, 'convertito')
-  assert.equal(store.convertProspect(data, 'p1', null), data)
-  assert.equal(data.contacts.length, start.contacts.length + 1)
-
-  // Un'azienda già presente non si duplica; un contatto esistente non cambia.
-  const known = start.companies[0].name
-  const again = store.convertProspect(store.saveProspect(start, prospect({ company: ` ${known.toUpperCase()} ` })), 'p1', null)
-  assert.equal(again.companies.length, start.companies.length)
-  const linked = store.convertProspect(store.saveProspect(start, prospect()), 'p1', 'c3')
-  assert.deepEqual([linked.contacts, linked.companies], [start.contacts, start.companies])
-
-  // Eliminando il contatto il prospect resta, senza collegamenti rotti.
-  data = store.deleteContact(data, id)
-  assert.deepEqual([data.prospects[0].contactId, data.prospects[0].status], [null, 'in-conversazione'])
+  assert.deepEqual(store.deletePost(store.deletePost(data, 'p1'), 'p2'), start)
 })
 
-test('lo stesso contatto si riconosce da nome o profilo LinkedIn', () => {
-  const data = createDemoData()
-  const contacts = data.contacts.map((item) => (item.id === 'c3' ? { ...item, linkedin: 'https://www.linkedin.com/in/prova/' } : item))
-  const ids = (changes: Partial<Prospect>) => sameContacts(contacts, prospect(changes)).map((item) => item.id)
-  assert.deepEqual(ids({ linkedin: 'it.linkedin.com/in/Prova?x=1' }), ['c3'])
-  assert.deepEqual(ids({ name: contacts[0].name.toUpperCase() }), [contacts[0].id])
-  assert.deepEqual(ids({}), [])
+test('calendario: settimane intere dal lunedì e cambio di mese', () => {
+  const december = calendarDays('2026-12')
+  assert.deepEqual([december[0], december.at(-1), december.length], ['2026-11-30', '2027-01-03', 35])
+  for (const month of ['2026-02', '2026-03', '2027-01', '2028-02']) {
+    const days = calendarDays(month)
+    assert.equal(days.length % 7, 0)
+    assert.equal(new Date(days[0]).getUTCDay(), 1)
+    assert.ok(days.includes(`${month}-01`) && new Set(days).size === days.length)
+  }
+  assert.deepEqual([shiftMonth('2026-12', 1), shiftMonth('2027-01', -1)], ['2027-01', '2026-12'])
+  const list = [post({ id: 'a', date: '' }), post({ id: 'b', date: '2026-12-01' }), post({ id: 'c' })]
+  assert.deepEqual(sortedPosts(list).map((item) => item.id), ['c', 'b', 'a'])
+  assert.deepEqual(postTemplates.map((item) => item.kind), postKinds.map((item) => item.id))
 })
 
-test('dati senza liste e prospect si leggono; quelli rovinati si riparano con un avviso', () => {
-  const { callList: _list, prospects: _prospects, ...old } = createDemoData()
+test('i post di esempio arrivano una volta sola e i prospect restano in una copia', () => {
+  const { posts, ...old } = createDemoData()
+  assert.ok(posts.length > 0 && posts.every((item) => (item.date === '') === (item.id === 'post8')))
+  const prospects = [{ id: 'x', name: 'Nome Inventato' }]
+  const text = JSON.stringify({ version: 3, ...old, prospects })
+  const storage = fakeStorage({ [DATA_KEY]: text })
+  const opened = openData(storage)
+  assert.deepEqual([opened.data, opened.repairs], [createDemoData(), []])
+  assert.equal(storage.getItem(BEFORE_POSTS_KEY), text)
+  assert.ok(!storage.getItem(DATA_KEY)!.includes('prospects'))
+
+  // Eliminati, non tornano; con dati non dimostrativi non arrivano.
+  saveData(storage, { ...opened.data, posts: [] })
+  assert.deepEqual(loadData(storage).posts, [])
+  const own = fakeStorage({ [DATA_KEY]: JSON.stringify({ version: 3, ...old, contacts: old.contacts.map((item) => ({ ...item, name: `Altro ${item.id}` })) }) })
+  assert.deepEqual(loadData(own).posts, [])
+  assert.equal(own.getItem(BEFORE_POSTS_KEY), null)
+})
+
+test('dati senza liste e post si leggono; quelli rovinati si riparano con un avviso', () => {
+  const { callList: _list, posts: _posts, ...old } = createDemoData()
   const read = (data: unknown) => {
     const result = readBackup(JSON.stringify({ app: 'salesflow-ai', version: 3, data }))
     assert.ok('data' in result)
     return result
   }
   const before = read(old)
-  assert.deepEqual([before.data.callList, before.data.prospects, before.repairs.length], [[], [], 0])
+  assert.deepEqual([before.data.callList, before.repairs.length], [[], 0])
   assert.deepEqual(before.data, createDemoData())
 
   const fixed = read({
     ...old,
     activities: [...old.activities, { ...call(), outcome: 'boh', ownerId: 'sparito' }],
     callList: [{ id: 'l1', week: 'x', contactId: 'c3' }, { id: 'l2', week: '2026-12-14', contactId: 'sparito' }],
-    prospects: [{ ...prospect(), status: 'convertito', contactId: 'sparito', ownerId: 'sparito', nextDate: 'x', interactions: [{ date: 'x' }, { date: '2026-12-01' }] }],
+    posts: [post({ ownerId: 'sparito', date: 'x' }), { ...post(), id: 'p2', status: 'boh', kind: 'boh', title: '' }],
   })
   const last = fixed.data.activities.at(-1)!
   assert.deepEqual([last.outcome, last.ownerId, fixed.data.callList.length], [undefined, null, 0])
-  const [item] = fixed.data.prospects
-  assert.deepEqual([item.contactId, item.status, item.ownerId, item.nextDate, item.interactions.length], [null, 'in-conversazione', null, '', 1])
+  const [first, second] = fixed.data.posts
+  assert.deepEqual([first.date, first.status, first.ownerId], ['', 'bozza', null])
+  assert.deepEqual([second.title, second.status, second.kind], ['Post da completare', 'bozza', 'thought-leadership'])
   assert.ok(fixed.repairs.length >= 5)
   // Dopo la riparazione non c'è più nulla da segnalare.
   assert.equal(read(fixed.data).repairs.length, 0)

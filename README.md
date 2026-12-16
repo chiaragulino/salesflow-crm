@@ -19,7 +19,7 @@ Se PowerShell blocca `npm`, usa `npm.cmd` (per esempio `npm.cmd run dev`).
 
 I dati stanno nel `localStorage` del browser, nella chiave `salesflow-crm-v3`:
 aziende, contatti, opportunità (trattative), commerciali, attività (timeline),
-appuntamenti, liste di chiamata, prospect di LinkedIn e bozze email. Al primo avvio i dati della versione precedente (`salesflow-crm-v2`,
+appuntamenti, liste di chiamata, post per LinkedIn e bozze email. Al primo avvio i dati della versione precedente (`salesflow-crm-v2`,
 o `salesflow-crm-v1`) vengono convertiti; l'originale non viene modificato e
 resta come copia di sicurezza.
 
@@ -168,7 +168,7 @@ facoltativi. Si crea da Oggi, dal contatto o dalla trattativa.
   collegata ad alcun calendario.
 
 I dati salvati prima degli appuntamenti si leggono normalmente: l'elenco parte
-vuoto. Lo stesso vale per liste di chiamata e prospect.
+vuoto. Lo stesso vale per le liste di chiamata.
 
 ## Weekly Dialer
 
@@ -191,12 +191,21 @@ centralino: le chiamate si fanno fuori e si registrano a mano.
 
 ## LinkedIn
 
-La pagina raccoglie le persone individuate su LinkedIn, con stato, prossimo passo
-e interazioni scritte a mano. Non c'è alcun collegamento con LinkedIn.
+Sezione di marketing (`src/crm/posts.ts`) per preparare e pianificare i contenuti
+del brand aziendale. Non c'è alcun collegamento con LinkedIn: i post si pubblicano
+a mano e poi si segnano come pubblicati. "Programmato" non fa partire nulla.
 
-Un prospect non è un contatto e non entra in Oggi, Report e punteggio. Con una
-conferma diventa un contatto con provenienza LinkedIn, oppure si collega a uno
-esistente; prima l'app segnala chi ha lo stesso nome o lo stesso profilo.
+- Calendario: il mese con i post nei rispettivi giorni. Bozze e programmati si
+  spostano trascinandoli o cambiando la data; i pubblicati restano dove sono.
+- Lista: tutti i contenuti, con ricerca e filtri. Comprende le bozze senza data.
+- Template: sei modelli fissi, uno per tipologia, da cui partire per un post.
+
+I post non entrano in Oggi, Report, KPI e punteggio. Il responsabile è una persona
+dell'elenco in Settings.
+
+Nei dati dimostrativi salvati prima di questa sezione vengono aggiunti una volta
+sola otto post inventati. La pagina prima raccoglieva prospect: se ce n'erano, i
+dati di allora restano in `salesflow-crm-v3-prima-dei-post`.
 
 ## Settings
 

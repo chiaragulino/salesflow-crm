@@ -16,7 +16,7 @@ import type {
   CrmData,
   EmailDraft,
   Opportunity,
-  Prospect,
+  Post,
   Salesperson,
   Stage,
 } from './model.ts'
@@ -25,7 +25,9 @@ import type { Note, Raw } from './repair.ts'
 import {
   completeDemoCompanies,
   createDemoData,
+  demoPosts,
   demoSalespeople,
+  hasDemoContacts,
   upgradeDemoData,
 } from './seed.ts'
 
@@ -37,6 +39,8 @@ export const VERSION = 3
 export const DATA_KEY = 'salesflow-crm-v3'
 /** Copia dei dati illeggibili, per non sovrascriverli. */
 export const DAMAGED_KEY = 'salesflow-crm-v3-danneggiato'
+/** Copia dei dati con i prospect, se c'erano, prima che i post li sostituissero. */
+export const BEFORE_POSTS_KEY = 'salesflow-crm-v3-prima-dei-post'
 /** Copia dei dati com'erano prima dell'ultima riparazione. */
 export const BEFORE_REPAIR_KEY = 'salesflow-crm-v3-prima-della-riparazione'
 /** Copia dei dati com'erano prima dell'ultima unione di aziende. */
@@ -197,7 +201,7 @@ function readRaw(stored: Raw, note: Note): CrmData | null {
     activities: Activity[]
     appointments: Appointment[]
     callList: CallTarget[]
-    prospects: Prospect[]
+    posts?: Post[]
     drafts: EmailDraft[]
   }
   const salespeople: Salesperson[] = Array.isArray(raw.salespeople)
@@ -286,11 +290,21 @@ function readRaw(stored: Raw, note: Note): CrmData | null {
       ownerId: known(item.ownerId),
     })),
     callList: raw.callList.map((item) => ({ ...item, ownerId: known(item.ownerId) })),
-    prospects: raw.prospects.map((item) => ({ ...item, ownerId: known(item.ownerId) })),
+    // I post di esempio si aggiungono una volta sola, e solo ai dati dimostrativi.
+    posts: (raw.posts ?? (hasDemoContacts(contacts) ? demoPosts() : [])).map((item) => ({
+      ...item,
+      ownerId: known(item.ownerId),
+    })),
     drafts: raw.drafts,
   }
   if (!isOld) return data
   return assignCompanies(isBeforeHistory(raw) ? upgradeDemoData(data) : data)
+}
+
+/** La pagina LinkedIn raccoglieva prospect, poi sostituiti dai post. */
+function hasProspects(text: string) {
+  const prospects = parse(text)?.prospects
+  return Array.isArray(prospects) && prospects.length > 0
 }
 
 const serialize = (data: CrmData) => JSON.stringify({ version: VERSION, ...data })
@@ -350,9 +364,10 @@ export function openData(store: Store): Loaded {
   if (current !== null) {
     const loaded = readText(current)
     if (loaded) {
-      // Una riparazione si salva solo se l'originale è al sicuro.
+      // Ciò che cambia si salva solo se l'originale è al sicuro.
       const safe =
-        loaded.repairs.length === 0 || keepCopy(store, BEFORE_REPAIR_KEY, current)
+        (loaded.repairs.length === 0 || keepCopy(store, BEFORE_REPAIR_KEY, current)) &&
+        (!hasProspects(current) || keepCopy(store, BEFORE_POSTS_KEY, current))
       if (!safe) {
         loaded.repairs.push(
           "Manca lo spazio per una copia dell'originale: i dati riparati non sono ancora salvati",

@@ -8,7 +8,7 @@ import type {
   CrmData,
   EmailDraft,
   Opportunity,
-  Prospect,
+  Post,
   Salesperson,
   Stage,
 } from './model.ts'
@@ -99,12 +99,10 @@ export function useCrm() {
       commit((data) => store.addCallTarget(data, target)),
     removeCallTarget: (id: string) =>
       commit((data) => store.removeCallTarget(data, id)),
-    saveProspect: (prospect: Prospect) =>
-      commit((data) => store.saveProspect(data, prospect)),
-    deleteProspect: (id: string) =>
-      commit((data) => store.deleteProspect(data, id)),
-    convertProspect: (id: string, existingId: string | null) =>
-      commit((data) => store.convertProspect(data, id, existingId)),
+    savePost: (post: Post) => commit((data) => store.savePost(data, post)),
+    deletePost: (id: string) => commit((data) => store.deletePost(data, id)),
+    movePost: (id: string, date: string) =>
+      commit((data) => store.movePost(data, id, date)),
     saveDraft: (draft: EmailDraft) =>
       commit((data) => store.saveDraft(data, draft)),
     deleteDraft: (id: string) => commit((data) => store.deleteDraft(data, id)),

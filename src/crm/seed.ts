@@ -8,12 +8,14 @@ import {
   stageInfo,
 } from './model.ts'
 import { findCompany, newCompany } from './companies.ts'
+import { postTemplates } from './posts.ts'
 import type {
   Activity,
   Company,
   Contact,
   CrmData,
   Opportunity,
+  Post,
   Salesperson,
   Stage,
 } from './model.ts'
@@ -166,6 +168,53 @@ function demoActivities(): Activity[] {
   ]
 }
 
+/** Contenuti inventati, nei giorni feriali vicini a oggi. */
+export function demoPosts(): Post[] {
+  const weekday = (days: number) => {
+    const date = dateFromToday(days)
+    const day = new Date(date).getUTCDay()
+    // Sabato e domenica passano al venerdì prima, o al lunedì dopo.
+    if (day !== 0 && day !== 6) return date
+    return addDays(date, days < 0 ? (day === 6 ? -1 : -2) : day === 6 ? 2 : 1)
+  }
+  const post = (
+    id: string,
+    title: string,
+    kind: Post['kind'],
+    status: Post['status'],
+    days: number | null,
+    ownerId: string,
+    text: string,
+  ): Post => {
+    const { goal, pillar, audience, cta } = postTemplates.find(
+      (item) => item.kind === kind,
+    )!
+    return {
+      id,
+      title,
+      kind,
+      goal,
+      pillar,
+      audience,
+      text,
+      cta,
+      date: days === null ? '' : weekday(days),
+      ownerId,
+      status,
+    }
+  }
+  return [
+    post('post1', 'Perché un CRM non serve solo a vendere', 'thought-leadership', 'pubblicato', -13, 's1', 'Un CRM usato solo per contare le trattative racconta metà della storia.\n\nL\'altra metà sono le conversazioni: chi ha chiesto cosa, quando, e che cosa abbiamo promesso.'),
+    post('post2', 'Tre domande prima di rifare il sito', 'educativo', 'pubblicato', -8, 's2', 'Prima di parlare di grafica conviene rispondere a tre domande:\n\n1. Chi deve trovare il sito?\n2. Che cosa deve poter fare?\n3. Chi lo terrà aggiornato?'),
+    post('post3', 'Come nasce un progetto da noi', 'storytelling', 'pubblicato', -2, 's3', 'Ogni progetto comincia con un foglio bianco e molte domande.\n\nLa prima non è mai "che cosa vuoi", ma "che cosa ti fa perdere tempo oggi".'),
+    post('post4', 'Il catalogo digitale di Moretti Arredi', 'caso-studio', 'programmato', 2, 's1', 'Il catalogo cartaceo era bello, ma invecchiava in fretta.\n\nCon la versione digitale ogni modifica è visibile subito a tutta la rete vendita.'),
+    post('post5', 'Una giornata con il team commerciale', 'team', 'programmato', 6, 's2', 'Telefonate, appunti, sopralluoghi: il lavoro commerciale visto da vicino, raccontato da chi lo fa.'),
+    post('post6', 'Apriamo le iscrizioni ai laboratori', 'novita', 'programmato', 13, 's3', 'Nel nuovo anno partono i nostri laboratori gratuiti per le piccole imprese, dedicati agli strumenti digitali di tutti i giorni.'),
+    post('post7', 'Digitalizzare il magazzino un passo alla volta', 'educativo', 'bozza', 7, 's1', 'Non serve cambiare tutto insieme. Si può partire da una sola corsia e misurare che cosa migliora.'),
+    post('post8', 'La riunione che abbiamo smesso di fare', 'thought-leadership', 'bozza', null, 's2', 'Idea da sviluppare: che cosa è cambiato da quando gli aggiornamenti si leggono invece di ascoltarli.'),
+  ]
+}
+
 export function createDemoData(): CrmData {
   const contacts = demoContacts()
   return {
@@ -176,13 +225,20 @@ export function createDemoData(): CrmData {
     activities: demoActivities(),
     appointments: [],
     callList: [],
-    prospects: [],
+    posts: demoPosts(),
     drafts: [],
   }
 }
 
 /** Quanti contatti dimostrativi servono per riconoscere i dati di prova. */
 const DEMO_CONTACTS_NEEDED = 5
+
+const isDemoContact = (demo: Contact[]) => (contact: Contact) =>
+  demo.some((item) => item.id === contact.id && item.name === contact.name)
+
+export function hasDemoContacts(contacts: Contact[]) {
+  return contacts.filter(isDemoContact(demoContacts())).length >= DEMO_CONTACTS_NEEDED
+}
 
 /**
  * Completa una volta sola i dati dimostrativi della versione precedente. Se i
@@ -192,9 +248,8 @@ const DEMO_CONTACTS_NEEDED = 5
  */
 export function upgradeDemoData(data: CrmData): CrmData {
   const demo = createDemoData()
-  const isDemo = (contact: Contact) =>
-    demo.contacts.some((item) => item.id === contact.id && item.name === contact.name)
-  if (data.contacts.filter(isDemo).length < DEMO_CONTACTS_NEEDED) return data
+  const isDemo = isDemoContact(demo.contacts)
+  if (!hasDemoContacts(data.contacts)) return data
 
   const missing = <T extends { id: string }>(wanted: T[], present: T[]) =>
     wanted.filter((item) => !present.some((other) => other.id === item.id))
