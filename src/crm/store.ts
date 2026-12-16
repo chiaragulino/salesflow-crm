@@ -11,18 +11,22 @@ import {
   activitiesOfOpportunity,
   dateFromToday,
   isOpen,
+  isUnanswered,
   nextActivity,
   withStage,
   withStageData,
 } from './model.ts'
+import { lastTouch } from './prospects.ts'
 import type {
   Activity,
   Appointment,
+  CallTarget,
   Company,
   Contact,
   CrmData,
   EmailDraft,
   Opportunity,
+  Prospect,
   Salesperson,
   Stage,
 } from './model.ts'
@@ -223,6 +227,12 @@ export function deleteContact(data: CrmData, id: string): CrmData {
     ...data,
     contacts: data.contacts.filter((contact) => contact.id !== id),
     activities: data.activities.filter(keep),
+    callList: data.callList.filter(keep),
+    prospects: data.prospects.map((item) =>
+      item.contactId === id
+        ? { ...item, contactId: null, status: 'in-conversazione' as const }
+        : item,
+    ),
     drafts: data.drafts.filter(keep),
   }
 }
@@ -316,12 +326,26 @@ export function deleteOpportunity(data: CrmData, id: string): CrmData {
 }
 
 /**
- * Una chiamata registrata aggiorna anche la data di ultimo contatto.
- * Completare un'attività registra il giorno, riaprirla lo toglie.
+ * Una chiamata aggiorna anche la data di ultimo contatto, se il contatto è stato
+ * raggiunto. Completare un'attività registra il giorno e chi ne era responsabile,
+ * così resta suo anche dopo una riassegnazione; riaprirla li toglie. A quelle già
+ * completate senza autore non se ne attribuisce uno.
  */
 export function saveActivity(data: CrmData, saved: Activity): CrmData {
   const before = data.activities.find((item) => item.id === saved.id)
   const activity = { ...saved }
+  if (activity.type !== 'assegnazione') {
+    if (activity.status === 'pianificata') {
+      delete activity.ownerId
+    } else if (activity.ownerId === undefined) {
+      const source =
+        data.opportunities.find((item) => item.id === activity.opportunityId) ??
+        data.contacts.find((item) => item.id === activity.contactId)
+      const author =
+        before?.status === 'completata' ? before.ownerId : (source?.ownerId ?? null)
+      if (author !== undefined) activity.ownerId = author
+    }
+  }
   if (activity.type === 'attivita') {
     if (activity.status === 'completata') {
       activity.completedOn ??= before?.completedOn ?? dateFromToday(0)
@@ -334,12 +358,105 @@ export function saveActivity(data: CrmData, saved: Activity): CrmData {
     activities: upsert(data.activities, activity),
     contacts: data.contacts.map((contact) =>
       activity.type === 'chiamata' &&
+      !isUnanswered(activity) &&
       contact.id === activity.contactId &&
       contact.lastContact < activity.date
         ? { ...contact, lastContact: activity.date }
         : contact,
     ),
   })
+}
+
+/** Salva la chiamata e ciò che ne nasce, tutto insieme: niente resta a metà. */
+export function saveCall(
+  data: CrmData,
+  call: Activity,
+  next: { recallOn?: string; appointment?: Appointment; completed?: string[] } = {},
+): CrmData {
+  const contact = data.contacts.find((item) => item.id === call.contactId)
+  if (!contact) return data
+  let result = saveActivity(data, call)
+  for (const activity of data.activities) {
+    if (!next.completed?.includes(activity.id)) continue
+    result = saveActivity(result, {
+      ...activity,
+      status: 'completata',
+      completedOn: call.date,
+      ownerId: call.ownerId,
+    })
+  }
+  if (next.recallOn) {
+    result = saveActivity(result, {
+      id: crypto.randomUUID(),
+      contactId: call.contactId,
+      opportunityId: call.opportunityId,
+      type: 'attivita',
+      title: `Richiamare ${contact.name}`,
+      date: next.recallOn,
+      status: 'pianificata',
+    })
+  }
+  return next.appointment ? saveAppointment(result, next.appointment) : result
+}
+
+/** Un contatto sta una volta sola nella lista di una settimana. */
+export function addCallTarget(data: CrmData, target: CallTarget): CrmData {
+  const listed = data.callList.some(
+    (item) => item.week === target.week && item.contactId === target.contactId,
+  )
+  return listed || !data.contacts.some((item) => item.id === target.contactId)
+    ? data
+    : { ...data, callList: [...data.callList, target] }
+}
+
+/** Toglie dalla lista; le chiamate già registrate restano. */
+export function removeCallTarget(data: CrmData, id: string): CrmData {
+  return { ...data, callList: data.callList.filter((item) => item.id !== id) }
+}
+
+export function saveProspect(data: CrmData, prospect: Prospect): CrmData {
+  return { ...data, prospects: upsert(data.prospects, prospect) }
+}
+
+/** Il contatto del CRM, se c'è, resta. */
+export function deleteProspect(data: CrmData, id: string): CrmData {
+  return { ...data, prospects: data.prospects.filter((item) => item.id !== id) }
+}
+
+/**
+ * Porta un prospect nel CRM: lo collega a un contatto esistente, che non viene
+ * modificato, oppure ne crea uno con provenienza LinkedIn.
+ */
+export function convertProspect(
+  data: CrmData,
+  id: string,
+  existingId: string | null,
+): CrmData {
+  const prospect = data.prospects.find((item) => item.id === id)
+  if (!prospect || prospect.contactId) return data
+  if (existingId && !data.contacts.some((item) => item.id === existingId)) return data
+  const contactId = existingId ?? crypto.randomUUID()
+  const next = existingId
+    ? data
+    : saveContact(
+        data,
+        {
+          id: contactId,
+          name: prospect.name,
+          companyId: null,
+          role: prospect.role,
+          email: '',
+          phone: '',
+          status: 'lead',
+          source: 'LinkedIn',
+          lastContact: lastTouch(prospect),
+          ownerId: prospect.ownerId,
+          linkedin: prospect.linkedin,
+          archivedOn: null,
+        },
+        prospect.company,
+      )
+  return saveProspect(next, { ...prospect, contactId, status: 'convertito' })
 }
 
 export function deleteActivity(data: CrmData, id: string): CrmData {

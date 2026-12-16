@@ -2,39 +2,63 @@ import { useEffect, useState } from 'react'
 import { Assistant } from './components/Assistant.tsx'
 import { Companies } from './components/Companies.tsx'
 import { Contacts } from './components/Contacts.tsx'
-import { DataBackup } from './components/DataBackup.tsx'
+import { Dialer } from './components/Dialer.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { Icon } from './components/Icon.tsx'
+import { LinkedIn } from './components/LinkedIn.tsx'
 import { Pipeline } from './components/Pipeline.tsx'
 import { Report } from './components/Report.tsx'
 import { RepairList } from './components/RepairList.tsx'
-import { Salespeople } from './components/Salespeople.tsx'
+import { Settings } from './components/Settings.tsx'
 import { Today } from './components/Today.tsx'
+import { reminders } from './crm/today.ts'
 import { useCrm } from './crm/useCrm.ts'
+import { usePreferences } from './usePreferences.ts'
 
 const sections = [
   { id: 'oggi', label: 'Oggi', icon: 'today', group: 'Attività' },
+  { id: 'dialer', label: 'Weekly Dialer', icon: 'phone', group: 'Attività' },
   { id: 'report', label: 'Report settimanale', icon: 'report', group: 'Attività' },
   { id: 'trattative', label: 'Trattative', icon: 'deals', group: 'Vendite' },
   { id: 'contatti', label: 'Contatti', icon: 'contact', group: 'Vendite' },
   { id: 'aziende', label: 'Aziende', icon: 'company', group: 'Vendite' },
-  { id: 'assistente', label: 'Assistente', icon: 'assistant', group: 'Strumenti' },
-  { id: 'commerciali', label: 'Commerciali', icon: 'team', group: 'Gestione' },
-  { id: 'dati', label: 'Dati e copie', icon: 'data', group: 'Gestione' },
+  { id: 'linkedin', label: 'LinkedIn', icon: 'linkedin', group: 'Marketing' },
+  // Sta in fondo, senza titolo di gruppo.
+  { id: 'settings', label: 'Settings', icon: 'settings', group: '' },
 ] as const
 
-const groups = ['Attività', 'Vendite', 'Strumenti', 'Gestione'] as const
+const groups = ['Attività', 'Vendite', 'Marketing', ''] as const
+
+/** Non è nel menu: si apre dalle schede di contatto e trattativa e dal Dialer. */
+const assistant = { id: 'assistente' } as const
+
+/** Indirizzi di prima che restano validi. */
+const moved: Record<string, string> = {
+  pipeline: 'trattative',
+  commerciali: 'settings/commerciali',
+}
 
 function sectionFromHash() {
   const hash = window.location.hash.slice(1)
-  // I vecchi indirizzi restano validi: #dashboard porta alla prima, Oggi.
-  const id = hash === 'pipeline' ? 'trattative' : hash
-  return sections.find((section) => section.id === id) ?? sections[0]
+  const [id, area = ''] = (moved[hash] ?? hash).split('/')
+  // Un indirizzo che non esiste più, come #dashboard, porta alla prima: Oggi.
+  const section =
+    [...sections, assistant].find((item) => item.id === id) ?? sections[0]
+  return { id: section.id, area }
 }
 
 function App() {
   const [current, setCurrent] = useState(sectionFromHash)
   const crm = useCrm()
+  const preferences = usePreferences()
+  const { due, stalled, recalls } = reminders(crm, preferences)
+  const remindersText = [
+    due > 0 && `attività ${due}`,
+    stalled > 0 && `trattative senza aggiornamenti ${stalled}`,
+    recalls > 0 && `contatti da richiamare ${recalls}`,
+  ]
+    .filter(Boolean)
+    .join(', ')
 
   useEffect(() => {
     const onHashChange = () => {
@@ -52,8 +76,8 @@ function App() {
         <span className="brand">SalesFlow AI</span>
         <nav aria-label="Sezioni principali">
           {groups.map((group) => (
-            <div key={group} className="nav-group">
-              <span className="nav-title">{group}</span>
+            <div key={group} className={group ? 'nav-group' : 'nav-group nav-end'}>
+              {group && <span className="nav-title">{group}</span>}
               {sections
                 .filter((section) => section.group === group)
                 .map((section) => (
@@ -64,6 +88,12 @@ function App() {
                   >
                     <Icon name={section.icon} />
                     {section.label}
+                    {section.id === 'oggi' && remindersText && (
+                      <span className="nav-count" title={`Promemoria: ${remindersText}`}>
+                        {due + stalled + recalls}
+                        <span className="hidden-text"> promemoria: {remindersText}</span>
+                      </span>
+                    )}
                   </a>
                 ))}
             </div>
@@ -106,10 +136,12 @@ function App() {
             <Contacts crm={crm} />
           ) : current.id === 'trattative' ? (
             <Pipeline crm={crm} />
-          ) : current.id === 'commerciali' ? (
-            <Salespeople crm={crm} />
-          ) : current.id === 'dati' ? (
-            <DataBackup crm={crm} />
+          ) : current.id === 'dialer' ? (
+            <Dialer crm={crm} />
+          ) : current.id === 'linkedin' ? (
+            <LinkedIn crm={crm} />
+          ) : current.id === 'settings' ? (
+            <Settings crm={crm} area={current.area} />
           ) : (
             <Assistant crm={crm} />
           )}

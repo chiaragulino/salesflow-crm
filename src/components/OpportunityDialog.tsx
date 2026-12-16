@@ -24,6 +24,7 @@ import { LossReasonField } from './LossDialog.tsx'
 import { OwnerOptions } from './OwnerOptions.tsx'
 import { ScoreDetails } from './ScoreDetails.tsx'
 import { Timeline } from './Timeline.tsx'
+import { WorkdayNote } from './WorkdayNote.tsx'
 
 /** Valore del menu: il responsabile segue il commerciale del contatto. */
 const INHERITED = 'contatto'
@@ -343,6 +344,7 @@ export function OpportunityDialog({
             value={next.date}
             onChange={(event) => setNext({ ...next, date: event.target.value })}
           />
+          <WorkdayNote date={next.date} />
         </label>
         {planned && (
           <p className="full">

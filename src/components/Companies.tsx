@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { companyData, similarCompanies } from '../crm/companies.ts'
+import { companyData, companySizes, similarCompanies } from '../crm/companies.ts'
 import { formatEuro, isOpen, ownerName, totalValue } from '../crm/model.ts'
 import { ALL_OWNERS, matchesOwner } from '../crm/owners.ts'
 import type { Crm } from '../crm/useCrm.ts'
@@ -13,6 +13,8 @@ import { PageHead } from './PageHead.tsx'
 export function Companies({ crm }: { crm: Crm }) {
   const [query, setQuery] = useState('')
   const [owner, setOwner] = useState<string>(ALL_OWNERS)
+  const [industry, setIndustry] = useState('')
+  const [size, setSize] = useState('')
   const [archived, setArchived] = useState(false)
   // Id dell'azienda aperta, oppure 'new'
   const [editing, setEditing] = useState<string | null>(null)
@@ -20,11 +22,16 @@ export function Companies({ crm }: { crm: Crm }) {
   const active = crm.companies.filter((item) => item.archivedOn === null)
   const unassigned = active.filter((item) => item.ownerId === null).length
   const search = query.trim().toLowerCase()
+  const industries = [
+    ...new Set(crm.companies.map((item) => item.industry.trim()).filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b, 'it'))
   const rows = crm.companies
     .filter(
       (company) =>
         (company.archivedOn !== null) === archived &&
         matchesOwner(owner, company.ownerId) &&
+        (industry === '' || company.industry.trim() === industry) &&
+        (size === '' || company.size === size) &&
         [company.name, company.industry, company.location].some((text) =>
           text.toLowerCase().includes(search),
         ),
@@ -68,6 +75,26 @@ export function Companies({ crm }: { crm: Crm }) {
             value={owner}
             onChange={setOwner}
           />
+          <select
+            aria-label="Filtra per settore"
+            value={industry}
+            onChange={(event) => setIndustry(event.target.value)}
+          >
+            <option value="">Tutti i settori</option>
+            {industries.map((item) => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filtra per dimensione"
+            value={size}
+            onChange={(event) => setSize(event.target.value)}
+          >
+            <option value="">Tutte le dimensioni</option>
+            {companySizes.map((item) => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
           <ArchiveFilter
             label="Aziende attive o archiviate"
             options={['Attive', 'Archiviate']}
@@ -87,6 +114,8 @@ export function Companies({ crm }: { crm: Crm }) {
             onReset={() => {
               setQuery('')
               setOwner(ALL_OWNERS)
+              setIndustry('')
+              setSize('')
               setArchived(false)
             }}
           />

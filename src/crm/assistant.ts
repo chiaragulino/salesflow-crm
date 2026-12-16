@@ -1,5 +1,4 @@
 import {
-  STALE_CONTACT_DAYS,
   daysSince,
   formatDate,
   isClosingSoon,
@@ -8,6 +7,7 @@ import {
   stageInfo,
 } from './model.ts'
 import type { Contact, CrmData, Opportunity } from './model.ts'
+import { getPreferences } from './preferences.ts'
 
 export const emailTypes = [
   { id: 'presentazione', label: 'Prima chiamata' },
@@ -46,7 +46,7 @@ function advise(opportunity: Opportunity, contact: Contact): Advice {
       priority: 1,
     }
   }
-  if (silentDays > STALE_CONTACT_DAYS) {
+  if (silentDays > getPreferences().recallDays) {
     return {
       action: `Ricontatta ${contact.name}`,
       reason: `L'ultimo contatto risale a ${silentDays} giorni fa.`,

@@ -7,7 +7,7 @@ import { ALL_OWNERS, NO_OWNER } from '../crm/owners.ts'
 import { UPCOMING_DAYS, attentionGroups, todayView } from '../crm/today.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { usePersistentState } from '../usePersistentState.ts'
-import { useThresholds } from '../useThresholds.ts'
+import { usePreferences } from '../usePreferences.ts'
 import { AttentionRules } from './AttentionRules.tsx'
 import { ContactDialog } from './ContactDialog.tsx'
 import { OpportunityDialog } from './OpportunityDialog.tsx'
@@ -26,14 +26,14 @@ const todayName = () =>
 export function Today({ crm }: { crm: Crm }) {
   const [opened, setOpened] = useState<Opened | null>(null)
   const [done, setDone] = useState<{ message: string; undo: () => void } | null>(null)
-  const [thresholds, setThresholds] = useThresholds()
+  const { thresholds, recallDays } = usePreferences()
   const [owner, setOwner] = usePersistentState(
     'salesflow-oggi-commerciale',
     ALL_OWNERS,
     (stored) =>
       [ALL_OWNERS, NO_OWNER, ...crm.salespeople.map((item) => item.id)].includes(stored),
   )
-  const view = todayView(crm, owner, thresholds)
+  const view = todayView(crm, owner, thresholds, recallDays)
 
   const openDeal = (id: string) => setOpened({ type: 'opportunity', id })
   const openContact = (id: string) => setOpened({ type: 'contact', id })
@@ -216,7 +216,7 @@ export function Today({ crm }: { crm: Crm }) {
             </table>
           </details>
         )}
-        <AttentionRules thresholds={thresholds} onChange={setThresholds} />
+        <AttentionRules />
       </section>
 
       {opened?.type === 'contact' && (

@@ -1,28 +1,64 @@
 import { useState } from 'react'
 import { metricsOf, noFilters } from '../crm/analytics.ts'
+import { activityDay, formatDate } from '../crm/model.ts'
 import type { Salesperson } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { ConfirmButton } from './ConfirmButton.tsx'
+import { FilterChips } from './FilterChips.tsx'
 import { FormDialog } from './FormDialog.tsx'
-import { PageHead } from './PageHead.tsx'
+import { OpportunityDialog } from './OpportunityDialog.tsx'
+import { OwnerDeals } from './OwnerDeals.tsx'
 
 export function Salespeople({ crm }: { crm: Crm }) {
   // Id del commerciale aperto, oppure 'new'
   const [editing, setEditing] = useState<string | null>(null)
+  const [status, setStatus] = useState<'attivi' | 'disattivati' | 'tutti'>('attivi')
+  // Commerciale di cui si consultano trattative e attività
+  const [shownId, setShownId] = useState<string | null>(null)
+  const [dealId, setDealId] = useState<string | null>(null)
+
+  const active = crm.salespeople.filter((item) => item.active)
+  const rows =
+    status === 'tutti'
+      ? crm.salespeople
+      : crm.salespeople.filter((item) => item.active === (status === 'attivi'))
+  const shown = crm.salespeople.find((item) => item.id === shownId)
 
   return (
     <>
-      <PageHead
-        title="Commerciali"
-        subtitle="Un commerciale disattivato resta dove è già assegnato, ma non si può più scegliere."
-      >
+      <div className="card-head settings-head">
+        <div>
+          <h2>Commerciali e team</h2>
+          <p>
+            Chi viene disattivato resta dove è già assegnato e conserva il suo storico, ma non
+            si può più scegliere.
+          </p>
+        </div>
         <button className="primary" onClick={() => setEditing('new')}>
           Nuovo commerciale
         </button>
-      </PageHead>
+      </div>
+      <FilterChips
+        label="Filtra per stato"
+        options={[
+          { id: 'attivi', label: 'Attivi', count: active.length },
+          {
+            id: 'disattivati',
+            label: 'Disattivati',
+            count: crm.salespeople.length - active.length,
+          },
+          { id: 'tutti', label: 'Tutti', count: crm.salespeople.length },
+        ]}
+        value={status}
+        onChange={setStatus}
+      />
 
-      {crm.salespeople.length === 0 ? (
-        <p className="empty">Non ci sono commerciali. Aggiungi il primo.</p>
+      {rows.length === 0 ? (
+        <p className="empty">
+          {crm.salespeople.length === 0
+            ? 'Non ci sono commerciali. Aggiungi il primo.'
+            : 'Nessun commerciale in questo elenco.'}
+        </p>
       ) : (
         <div className="card table-card">
           <table>
@@ -36,7 +72,7 @@ export function Salespeople({ crm }: { crm: Crm }) {
               </tr>
             </thead>
             <tbody>
-              {crm.salespeople.map((item) => {
+              {rows.map((item) => {
                 const { contacts, open } = metricsOf(crm, {
                   ...noFilters,
                   owner: item.id,
@@ -53,6 +89,13 @@ export function Salespeople({ crm }: { crm: Crm }) {
                     <td className="wide-only number">{contacts}</td>
                     <td className="wide-only number">{open}</td>
                     <td className="number">
+                      <div className="row-actions">
+                      <button
+                        aria-label={`Trattative e attività di ${item.name}`}
+                        onClick={() => setShownId(item.id)}
+                      >
+                        Consulta
+                      </button>
                       {item.active ? (
                         <ConfirmButton
                           label="Disattiva"
@@ -77,6 +120,7 @@ export function Salespeople({ crm }: { crm: Crm }) {
                           Riattiva
                         </button>
                       )}
+                      </div>
                     </td>
                   </tr>
                 )
@@ -86,6 +130,28 @@ export function Salespeople({ crm }: { crm: Crm }) {
         </div>
       )}
 
+      {shown && (
+        <div className="card shown-person">
+          <OwnerDeals
+            key={shown.id}
+            id={shown.id}
+            name={shown.name}
+            crm={crm}
+            filters={noFilters}
+            onOpenDeal={setDealId}
+            onClose={() => setShownId(null)}
+          />
+          <History id={shown.id} crm={crm} />
+        </div>
+      )}
+      {dealId && (
+        <OpportunityDialog
+          key={dealId}
+          opportunity={crm.opportunities.find((item) => item.id === dealId)}
+          crm={crm}
+          onClose={() => setDealId(null)}
+        />
+      )}
       {editing && (
         <SalespersonDialog
           key={editing}
@@ -95,6 +161,49 @@ export function Salespeople({ crm }: { crm: Crm }) {
         />
       )}
     </>
+  )
+}
+
+const HISTORY_SHOWN = 10
+
+/** Attività e appuntamenti svolti da una persona, anche se ora è disattivata. */
+function History({ id, crm }: { id: string; crm: Crm }) {
+  const items = [
+    ...crm.activities
+      .filter((item) => item.ownerId === id && item.status === 'completata')
+      .map((item) => ({ ...item, day: activityDay(item) })),
+    ...crm.appointments
+      .filter((item) => item.ownerId === id && item.status === 'svolto')
+      .map((item) => ({ ...item, day: item.date })),
+  ].sort((a, b) => b.day.localeCompare(a.day))
+  return (
+    <section className="tasks" aria-labelledby="history-title">
+      <h3 id="history-title">Attività svolte ({items.length})</h3>
+      {items.length === 0 ? (
+        <p>Nessuna attività registrata a suo nome.</p>
+      ) : (
+        <ul>
+          {items.slice(0, HISTORY_SHOWN).map((item) => (
+            <li key={item.id}>
+              {item.title}
+              <p>
+                {[
+                  crm.contacts.find((contact) => contact.id === item.contactId)?.name,
+                  formatDate(item.day),
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="hint">
+        {items.length > HISTORY_SHOWN && `Le ultime ${HISTORY_SHOWN}. `}
+        Nelle attività completate prima che l'app registrasse l'autore, questo non è
+        indicato.
+      </p>
+    </section>
   )
 }
 

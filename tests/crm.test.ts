@@ -15,7 +15,7 @@ import {
   totalValue,
   withStage,
 } from '../src/crm/model.ts'
-import type { Activity, Appointment, CrmData, Opportunity } from '../src/crm/model.ts'
+import type { Activity, Appointment, CrmData, Opportunity, Prospect } from '../src/crm/model.ts'
 import {
   bottlenecks,
   defaultThresholds,
@@ -29,7 +29,10 @@ import {
 import { ALL_OWNERS, NO_OWNER } from '../src/crm/owners.ts'
 import { currentPeriod, inPeriod, periodLabel, periodRange, periodsSince, previousPeriod } from '../src/crm/periods.ts'
 import { advancedDeals, lossesByReason, reportMetrics, weeksUntil } from '../src/crm/report.ts'
-import { todayView } from '../src/crm/today.ts'
+import { reminders, todayView } from '../src/crm/today.ts'
+import { dialerView, shiftWeek, suggestTargets } from '../src/crm/calls.ts'
+import { defaultPreferences, isWorkday, readPreferences } from '../src/crm/preferences.ts'
+import { sameContacts } from '../src/crm/prospects.ts'
 import { scoreContact, scoreOpportunity } from '../src/crm/scoring.ts'
 import { createDemoData } from '../src/crm/seed.ts'
 import {
@@ -1226,4 +1229,166 @@ test('un appuntamento rovinato si legge lo stesso e viene segnalato', () => {
   assert.deepEqual([item.date, item.time, item.minutes, item.status, item.ownerId, item.opportunityId], ['', '', null, 'programmato', null, null])
   assert.ok(read.repairs.length >= 5)
   assert.deepEqual(todayView(read.data, ALL_OWNERS, defaultThresholds).appointments.toUpdate, [item])
+})
+
+const call = (changes: Partial<Activity> = {}): Activity => ({
+  id: 'ch1', contactId: 'c3', opportunityId: 'd3', type: 'chiamata', title: 'Chiamata', date: dateFromToday(0),
+  status: 'completata', ownerId: 's1', outcome: 'interessato', notes: '', ...changes,
+})
+
+const prospect = (changes: Partial<Prospect> = {}): Prospect => ({
+  id: 'p1', name: 'Nome Inventato', role: 'Titolare', company: 'Azienda Inventata', linkedin: '', ownerId: 's2', status: 'contattato',
+  nextStep: '', nextDate: '', notes: '', contactId: null, createdOn: dateFromToday(-5), interactions: [], ...changes,
+})
+
+test('una chiamata senza risposta conta come tentativo ma non come contatto', () => {
+  const start = createDemoData()
+  const week = currentPeriod('settimana')
+  const before = dialerView(start, week, ALL_OWNERS).counts
+  let data = store.saveCall(start, call({ outcome: 'non-risponde' }))
+  assert.equal(contactOf(data, 'c3').lastContact, contactOf(start, 'c3').lastContact)
+  assert.equal(idleDays(data, get(data, 'd3')), idleDays(start, get(start, 'd3')))
+  assert.deepEqual(scoreContact(contactOf(data, 'c3'), data), scoreContact(contactOf(start, 'c3'), start))
+  let counts = dialerView(data, week, ALL_OWNERS).counts
+  assert.deepEqual([counts.calls, counts.reached], [before.calls + 1, before.reached])
+
+  // Due chiamate riuscite allo stesso contatto: un solo contatto raggiunto.
+  data = store.saveCall(data, call({ id: 'ch2' }))
+  data = store.saveCall(data, call({ id: 'ch3' }))
+  counts = dialerView(data, week, ALL_OWNERS).counts
+  assert.deepEqual([counts.calls, counts.reached], [before.calls + 3, before.reached + 1])
+  assert.equal(contactOf(data, 'c3').lastContact, dateFromToday(0))
+  assert.deepEqual(data.opportunities, start.opportunities)
+  assert.equal(store.saveCall(start, call({ contactId: 'inesistente' })), start)
+})
+
+test('richiamo e appuntamento nascono insieme alla chiamata e completano ciò che era previsto', () => {
+  let data = createDemoData()
+  data = store.saveActivity(data, { id: 'prev', contactId: 'c3', opportunityId: 'd3', type: 'attivita', title: 'Sentire', date: dateFromToday(0), status: 'pianificata' })
+  data = store.saveCall(data, call({ outcome: 'da-richiamare' }), { recallOn: dateFromToday(4), completed: ['prev'] })
+  const recall = data.activities.find((item) => item.title.startsWith('Richiamare '))
+  assert.deepEqual([recall?.status, recall?.date, recall?.contactId, recall?.opportunityId], ['pianificata', dateFromToday(4), 'c3', 'd3'])
+  const done = data.activities.find((item) => item.id === 'prev')
+  assert.deepEqual([done?.status, done?.completedOn, done?.ownerId], ['completata', dateFromToday(0), 's1'])
+
+  data = store.saveCall(data, call({ id: 'ch2', outcome: 'appuntamento' }), { appointment: meeting() })
+  assert.equal(data.appointments.length, 1)
+  const { counts } = dialerView(data, currentPeriod('settimana'), 's1')
+  assert.deepEqual([counts.recalls, counts.appointments], [1, 1])
+})
+
+test('la lista delle chiamate: un contatto per settimana, tentativi e suggerimenti', () => {
+  let data = createDemoData()
+  const week = currentPeriod('settimana')
+  const target = { id: 'l1', week: week.key, contactId: 'c3', ownerId: 's2', reason: '' }
+  data = store.addCallTarget(data, target)
+  assert.equal(store.addCallTarget(data, { ...target, id: 'l2' }), data)
+  assert.equal(store.addCallTarget(data, { ...target, id: 'l3', contactId: 'inesistente' }), data)
+  assert.ok(!suggestTargets(data, week, ALL_OWNERS, 21).some((item) => item.contact.id === 'c3'))
+  // Non raggiunto: la settimana dopo viene proposto, non aggiunto.
+  const next = shiftWeek(week, 1)
+  data = store.saveCall(data, call({ outcome: 'segreteria' }))
+  assert.equal(dialerView(data, week, 's2').toCall[0].calls.length > 0, true)
+  assert.equal(dialerView(data, next, ALL_OWNERS).toCall.length, 0)
+  assert.match(suggestTargets(data, next, ALL_OWNERS, 21).find((item) => item.contact.id === 'c3')?.reason ?? '', /Non raggiunto/)
+  data = store.saveCall(data, call({ id: 'ch2' }))
+  const view = dialerView(data, week, ALL_OWNERS)
+  assert.deepEqual([view.toCall.length, view.done.length], [0, 1])
+  const calls = data.activities.length
+  data = store.removeCallTarget(data, 'l1')
+  assert.deepEqual([data.callList.length, data.activities.length], [0, calls])
+})
+
+test("l'autore di un'attività resta dopo riassegnazione e disattivazione, e non si inventa", () => {
+  let data = createDemoData()
+  const old = data.activities.find((item) => item.type === 'attivita' && item.status === 'completata')!
+  data = store.saveActivity(data, { ...old, title: 'Titolo corretto' })
+  assert.equal(data.activities.find((item) => item.id === old.id)?.ownerId, undefined)
+
+  const author = get(data, 'd3').ownerId
+  const task: Activity = { id: 'n1', contactId: 'c3', opportunityId: 'd3', type: 'attivita', title: 'Nuova', date: dateFromToday(0), status: 'pianificata' }
+  data = store.saveActivity(data, task)
+  assert.ok(!('ownerId' in data.activities.find((item) => item.id === 'n1')!))
+  data = store.saveActivity(data, { ...task, status: 'completata' })
+  data = store.saveOpportunity(data, { ...get(data, 'd3'), ownerId: author === 's1' ? 's2' : 's1' }, null)
+  data = store.saveSalesperson(data, { ...data.salespeople.find((item) => item.id === author)!, active: false })
+  const saved = data.activities.find((item) => item.id === 'n1')!
+  assert.equal(saved.ownerId, author)
+  assert.ok(!('ownerId' in store.saveActivity(data, { ...saved, status: 'pianificata' }).activities.find((item) => item.id === 'n1')!))
+})
+
+test('un prospect diventa un contatto solo una volta e non tocca gli indicatori', () => {
+  const start = createDemoData()
+  let data = store.saveProspect(start, prospect({ interactions: [{ id: 'i1', date: dateFromToday(-2), kind: 'Altro', text: '' }] }))
+  assert.deepEqual(metricsOf(data, noFilters), metricsOf(start, noFilters))
+  assert.deepEqual(todayView(data, ALL_OWNERS, defaultThresholds), todayView(start, ALL_OWNERS, defaultThresholds))
+
+  data = store.convertProspect(data, 'p1', null)
+  const id = data.prospects[0].contactId!
+  const contact = contactOf(data, id)
+  assert.deepEqual([contact.source, contact.status, contact.ownerId, contact.lastContact], ['LinkedIn', 'lead', 's2', dateFromToday(-2)])
+  assert.equal(companyName(data.companies, contact.companyId), 'Azienda Inventata')
+  assert.equal(data.prospects[0].status, 'convertito')
+  assert.equal(store.convertProspect(data, 'p1', null), data)
+  assert.equal(data.contacts.length, start.contacts.length + 1)
+
+  // Un'azienda già presente non si duplica; un contatto esistente non cambia.
+  const known = start.companies[0].name
+  const again = store.convertProspect(store.saveProspect(start, prospect({ company: ` ${known.toUpperCase()} ` })), 'p1', null)
+  assert.equal(again.companies.length, start.companies.length)
+  const linked = store.convertProspect(store.saveProspect(start, prospect()), 'p1', 'c3')
+  assert.deepEqual([linked.contacts, linked.companies], [start.contacts, start.companies])
+
+  // Eliminando il contatto il prospect resta, senza collegamenti rotti.
+  data = store.deleteContact(data, id)
+  assert.deepEqual([data.prospects[0].contactId, data.prospects[0].status], [null, 'in-conversazione'])
+})
+
+test('lo stesso contatto si riconosce da nome o profilo LinkedIn', () => {
+  const data = createDemoData()
+  const contacts = data.contacts.map((item) => (item.id === 'c3' ? { ...item, linkedin: 'https://www.linkedin.com/in/prova/' } : item))
+  const ids = (changes: Partial<Prospect>) => sameContacts(contacts, prospect(changes)).map((item) => item.id)
+  assert.deepEqual(ids({ linkedin: 'it.linkedin.com/in/Prova?x=1' }), ['c3'])
+  assert.deepEqual(ids({ name: contacts[0].name.toUpperCase() }), [contacts[0].id])
+  assert.deepEqual(ids({}), [])
+})
+
+test('dati senza liste e prospect si leggono; quelli rovinati si riparano con un avviso', () => {
+  const { callList: _list, prospects: _prospects, ...old } = createDemoData()
+  const read = (data: unknown) => {
+    const result = readBackup(JSON.stringify({ app: 'salesflow-ai', version: 3, data }))
+    assert.ok('data' in result)
+    return result
+  }
+  const before = read(old)
+  assert.deepEqual([before.data.callList, before.data.prospects, before.repairs.length], [[], [], 0])
+  assert.deepEqual(before.data, createDemoData())
+
+  const fixed = read({
+    ...old,
+    activities: [...old.activities, { ...call(), outcome: 'boh', ownerId: 'sparito' }],
+    callList: [{ id: 'l1', week: 'x', contactId: 'c3' }, { id: 'l2', week: '2026-12-14', contactId: 'sparito' }],
+    prospects: [{ ...prospect(), status: 'convertito', contactId: 'sparito', ownerId: 'sparito', nextDate: 'x', interactions: [{ date: 'x' }, { date: '2026-12-01' }] }],
+  })
+  const last = fixed.data.activities.at(-1)!
+  assert.deepEqual([last.outcome, last.ownerId, fixed.data.callList.length], [undefined, null, 0])
+  const [item] = fixed.data.prospects
+  assert.deepEqual([item.contactId, item.status, item.ownerId, item.nextDate, item.interactions.length], [null, 'in-conversazione', null, '', 1])
+  assert.ok(fixed.repairs.length >= 5)
+  // Dopo la riparazione non c'è più nulla da segnalare.
+  assert.equal(read(fixed.data).repairs.length, 0)
+})
+
+test('preferenze: valori iniziali, valori rovinati e promemoria', () => {
+  assert.deepEqual(readPreferences(null, null), defaultPreferences)
+  const read = readPreferences({ dateFormat: 'iso', euroFormat: 'x', workdays: [], recallDays: 0, dueDays: 0, remindDue: 'no' }, { inactivityDays: 7, stageDays: 20 })
+  assert.deepEqual(read, { ...defaultPreferences, dateFormat: 'iso', thresholds: { inactivityDays: 7, stageDays: 20 } })
+  assert.deepEqual([isWorkday('2026-12-18'), isWorkday('2026-12-19'), isWorkday('')], [true, false, true])
+
+  const data = createDemoData()
+  const counts = reminders(data, defaultPreferences)
+  const view = todayView(data, ALL_OWNERS, defaultThresholds)
+  assert.equal(counts.recalls, view.toCall.length)
+  assert.deepEqual(reminders(data, { ...defaultPreferences, remindDue: false, remindStalled: false, remindRecalls: false }), { due: 0, stalled: 0, recalls: 0 })
+  assert.ok(reminders(data, { ...defaultPreferences, dueDays: 365 }).due >= counts.due)
 })

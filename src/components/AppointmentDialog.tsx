@@ -6,6 +6,7 @@ import type { Crm } from '../crm/useCrm.ts'
 import { ContactOptions } from './CompanyField.tsx'
 import { FormDialog } from './FormDialog.tsx'
 import { OwnerOptions } from './OwnerOptions.tsx'
+import { WorkdayNote } from './WorkdayNote.tsx'
 
 /**
  * Azienda e commerciale partono da quelli della trattativa o del contatto, e li
@@ -36,6 +37,7 @@ export function AppointmentDialog({
   const [chosenOwner, setChosenOwner] = useState<string | null>(
     appointment ? (appointment.ownerId ?? '') : null,
   )
+  const [date, setDate] = useState(appointment?.date ?? '')
   const [status, setStatus] = useState(appointment?.status ?? 'programmato')
 
   const contact = crm.contacts.find((item) => item.id === contactId)
@@ -53,7 +55,7 @@ export function AppointmentDialog({
         crm.saveAppointment({
           id: appointment?.id ?? crypto.randomUUID(),
           title: values.title,
-          date: values.date,
+          date,
           time: values.time,
           minutes: values.minutes ? Number(values.minutes) : null,
           contactId,
@@ -81,13 +83,14 @@ export function AppointmentDialog({
         <label>
           Data
           <input
-            name="date"
             type="date"
             required
             // Un appuntamento futuro non può essere già svolto.
             max={status === 'svolto' ? dateFromToday(0) : undefined}
-            defaultValue={appointment?.date}
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
           />
+          <WorkdayNote date={date} />
         </label>
         <label>
           Ora di inizio

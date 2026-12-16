@@ -5,9 +5,9 @@ const paths = {
   deals: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
   contact: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c0-3.5 3-5 7-5s7 1.5 7 5',
   company: 'M5 20V4h9v16M14 9h5v11M3 20h18M8 8h3M8 12h3M8 16h3',
-  assistant: 'M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5',
-  team: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.2 2.6-5 6-5s6 1.8 6 5M16 4.5a3.5 3.5 0 0 1 0 6.5M17.5 15.2c2.1.7 3.5 2.3 3.5 4.8',
-  data: 'M12 9c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1z',
+  linkedin: 'M4 4h16v16H4zM8 11v5M8 8v.01M12 16v-5M16 16v-3a2 2 0 0 0-4 0',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
 } as const
 
 export type IconName = keyof typeof paths

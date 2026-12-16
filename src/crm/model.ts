@@ -1,3 +1,5 @@
+import { getPreferences } from './preferences.ts'
+
 /**
  * Fasi commerciali in ordine di avanzamento.
  * `probability` è la probabilità tipica proposta per la fase: un valore
@@ -134,6 +136,25 @@ export type CallReport = {
   followUpDate: string
 }
 
+/** Esiti di una chiamata registrata a mano. */
+export const callOutcomes = [
+  { id: 'interessato', label: 'Interessato', reached: true },
+  { id: 'da-richiamare', label: 'Da richiamare', reached: true },
+  { id: 'appuntamento', label: 'Appuntamento fissato', reached: true },
+  { id: 'non-interessato', label: 'Non interessato', reached: true },
+  { id: 'non-risponde', label: 'Non risponde', reached: false },
+  { id: 'segreteria', label: 'Segreteria', reached: false },
+  { id: 'occupato', label: 'Occupato', reached: false },
+  { id: 'numero-errato', label: 'Numero errato', reached: false },
+] as const
+
+export type CallOutcome = (typeof callOutcomes)[number]['id']
+
+/** Chiamata in cui non si è parlato con il contatto. */
+export function isUnanswered({ outcome }: Activity) {
+  return callOutcomes.some((item) => item.id === outcome && !item.reached)
+}
+
 export type Activity = {
   id: string
   contactId: string
@@ -144,6 +165,11 @@ export type Activity = {
   status: 'pianificata' | 'completata'
   /** Quando un'attività è stata completata davvero: `date` è quella prevista */
   completedOn?: string
+  /** Chi l'ha svolta, al momento; assente se non è stato registrato */
+  ownerId?: string | null
+  /** Solo per le chiamate registrate dal Weekly Dialer */
+  outcome?: CallOutcome
+  notes?: string
   /** Solo per le chiamate: appunti originali ed esito dell'analisi */
   call?: CallReport & { notes: string }
   /** Solo per i cambi di assegnazione: i nomi al momento del cambio */
@@ -174,6 +200,40 @@ export type Appointment = {
   createdOn: string | null
 }
 
+/** Contatto da chiamare in una settimana, scelto a mano. */
+export type CallTarget = {
+  id: string
+  /** Lunedì della settimana */
+  week: string
+  contactId: string
+  ownerId: string | null
+  reason: string
+}
+
+/**
+ * Persona individuata su LinkedIn. Non è un contatto e non entra negli
+ * indicatori finché non viene portata nel CRM con una conferma.
+ */
+export type Prospect = {
+  id: string
+  name: string
+  role: string
+  /** Testo libero: diventa un'azienda solo con il contatto */
+  company: string
+  linkedin: string
+  ownerId: string | null
+  status: 'da-contattare' | 'contattato' | 'in-conversazione' | 'convertito' | 'scartato'
+  nextStep: string
+  /** Vuota se non c'è una data */
+  nextDate: string
+  notes: string
+  /** Contatto del CRM a cui è collegato */
+  contactId: string | null
+  createdOn: string | null
+  /** Registrate a mano: l'app non legge nulla da LinkedIn */
+  interactions: { id: string; date: string; kind: string; text: string }[]
+}
+
 export type EmailDraft = {
   id: string
   contactId: string
@@ -193,12 +253,14 @@ export type CrmData = {
   opportunities: Opportunity[]
   activities: Activity[]
   appointments: Appointment[]
+  callList: CallTarget[]
+  prospects: Prospect[]
   drafts: EmailDraft[]
 }
 
 /** Entro quanti giorni una chiusura prevista va segnalata. */
 export const CLOSING_SOON_DAYS = 14
-/** Dopo quanti giorni di silenzio un contatto va ripreso. */
+/** Giorni di silenzio usati dal punteggio. L'elenco da richiamare usa Settings. */
 export const STALE_CONTACT_DAYS = 21
 
 /** Suggerimenti per il motivo di perdita: si può scrivere anche altro. */
@@ -294,12 +356,25 @@ export function addDays(isoDate: string, days: number) {
     .slice(0, 10)
 }
 
-export function dateFromToday(days: number) {
-  const date = new Date()
-  date.setDate(date.getDate() + days)
+/** Giorno di un istante, nel fuso orario di chi usa l'app. */
+function localDay(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${date.getFullYear()}-${month}-${day}`
+}
+
+export function dateFromToday(days: number) {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return localDay(date)
+}
+
+const timeFormat = new Intl.DateTimeFormat('it-IT', { timeStyle: 'short' })
+
+/** Data nel formato scelto e ora, da un istante registrato. */
+export function formatMoment(moment: string) {
+  const date = new Date(moment)
+  return `${formatDate(localDay(date))}, ${timeFormat.format(date)}`
 }
 
 export function isLate(opportunity: Opportunity) {
@@ -346,11 +421,14 @@ export function activityDay({ completedOn, date }: Activity) {
   return completedOn ?? (date < today ? date : today)
 }
 
-/** Ultima chiamata o attività svolta; i cambi di assegnazione non contano. */
+/** Ultima chiamata o attività svolta, senza assegnazioni e chiamate a vuoto. */
 export function lastActivity(activities: Activity[]): Activity | undefined {
   return activities
     .filter(
-      (item) => item.status === 'completata' && item.type !== 'assegnazione',
+      (item) =>
+        item.status === 'completata' &&
+        item.type !== 'assegnazione' &&
+        !isUnanswered(item),
     )
     .sort((a, b) => activityDay(b).localeCompare(activityDay(a)))[0]
 }
@@ -405,9 +483,16 @@ const dateFormat = new Intl.DateTimeFormat('it-IT', {
   timeZone: 'UTC',
 })
 
-/** Una data vuota non è nota: capita solo dopo la riparazione di dati rovinati. */
-export function formatDate(isoDate: string) {
+/** Sempre "17 dic 2026": serve dove il mese va letto per esteso. */
+export function formatTextDate(isoDate: string) {
   return isoDate ? dateFormat.format(new Date(isoDate)) : 'n.d.'
+}
+
+/** Nel formato scelto. Una data vuota non è nota: capita dopo una riparazione. */
+export function formatDate(isoDate: string) {
+  const format = getPreferences().dateFormat
+  if (!isoDate || format === 'testo') return formatTextDate(isoDate)
+  return format === 'iso' ? isoDate : isoDate.split('-').reverse().join('/')
 }
 
 const euroFormat = new Intl.NumberFormat('it-IT', {
@@ -417,6 +502,17 @@ const euroFormat = new Intl.NumberFormat('it-IT', {
   useGrouping: 'always',
 })
 
+const commaEuro = new Intl.NumberFormat('en-IE', {
+  style: 'currency',
+  currency: 'EUR',
+  maximumFractionDigits: 0,
+})
+
+/** Cambia solo la scrittura: gli importi sono sempre in euro. */
 export function formatEuro(value: number | null) {
-  return value === null ? 'n.d.' : euroFormat.format(value)
+  if (value === null) return 'n.d.'
+  const format = getPreferences().euroFormat
+  if (format === 'virgola') return commaEuro.format(value)
+  const text = euroFormat.format(value)
+  return format === 'prima' ? `€ ${text.replace(/\s*€/, '')}` : text
 }

@@ -79,7 +79,7 @@ export function openSession(store: Store) {
         into: name(intoId),
         at: new Date().toISOString(),
       }
-      // Stesso formato dei file esportati, più i dati dell'unione.
+      // Stesso formato delle copie dei dati, più i dati dell'unione.
       const copy = JSON.stringify({ ...JSON.parse(writeBackup(data)), merge })
       if (!keepCopy(store, BEFORE_MERGE_KEY, copy)) return false
       update(() => next)

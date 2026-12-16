@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatWhen } from '../crm/appointments.ts'
+import { outcomeLabel } from '../crm/calls.ts'
 import { activityDay, dateFromToday, formatDate, ownerName, stageInfo } from '../crm/model.ts'
 import type { Activity, Appointment } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
@@ -66,6 +67,7 @@ export function Timeline({
           <button type="button" onClick={() => setOpened('new')}>
             Nuovo appuntamento
           </button>
+          <a href="#assistente">Analizza una chiamata o prepara un'email</a>
         </div>
       )}
       {entries.length === 0 ? (
@@ -167,7 +169,11 @@ function TimelineItem({
         {showContact &&
           `, ${crm.contacts.find((item) => item.id === activity.contactId)?.name}`}
         {opportunity && `, ${opportunity.title}`}
+        {activity.ownerId !== undefined &&
+          `. Svolta da: ${ownerName(crm.salespeople, activity.ownerId)}`}
       </p>
+      {activity.outcome && <p>Esito: {outcomeLabel(activity)}</p>}
+      {activity.notes && <p>{activity.notes}</p>}
       {assignment && (
         <p>
           Da {assignment.from} a {assignment.to}

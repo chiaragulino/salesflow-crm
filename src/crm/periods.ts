@@ -1,4 +1,4 @@
-import { addDays, dateFromToday, daysBetween, formatDate } from './model.ts'
+import { addDays, dateFromToday, daysBetween, formatDate, formatTextDate } from './model.ts'
 
 export const periodKinds = [
   { id: 'settimana', label: 'Settimana' },
@@ -101,9 +101,9 @@ export function periodLabel(period: Period) {
   const { from, to } = periodRange(period)
   if (kind === 'settimana') {
     // Si scrive solo ciò che cambia: "14 - 20 dic 2026", "30 nov - 6 dic 2026".
-    const parts = formatDate(from).split(' ')
+    const parts = formatTextDate(from).split(' ')
     const kept = from.slice(0, 7) === to.slice(0, 7) ? 1 : from.slice(0, 4) === to.slice(0, 4) ? 2 : 3
-    return `${parts.slice(0, kept).join(' ')} - ${formatDate(to)}`
+    return `${parts.slice(0, kept).join(' ')} - ${formatTextDate(to)}`
   }
   if (from && to !== NO_END) return `dal ${formatDate(from)} al ${formatDate(to)}`
   if (from) return `dal ${formatDate(from)}`

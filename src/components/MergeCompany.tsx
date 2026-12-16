@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { mergePreview } from '../crm/companies.ts'
-import { ownerName } from '../crm/model.ts'
+import { formatMoment, ownerName } from '../crm/model.ts'
 import type { Company } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { ConfirmButton } from './ConfirmButton.tsx'
-import { ExportButton } from './ExportButton.tsx'
 
 const labels = {
   name: 'Nome',
@@ -57,13 +56,9 @@ export function MergeCompany({
               </ul>
               <p>
                 Prima di unire l'app salva una copia dei dati: dalla pagina Aziende
-                puoi annullare l'ultima unione. Per conservarli anche fuori dal
-                browser, esportali ora. Le altre modifiche non salvate in questa
-                scheda si perdono.
+                puoi annullare l'ultima unione. Le altre modifiche non salvate in
+                questa scheda si perdono.
               </p>
-              <div className="item-actions">
-                <ExportButton data={crm} />
-              </div>
             </div>
           }
           onConfirm={() => {
@@ -93,10 +88,7 @@ export function UndoMerge({ crm }: { crm: Crm }) {
         <div className="undo-merge">
           <p>
             Ultima unione: "{merge.from}" in "{merge.into}",{' '}
-            {new Date(merge.at).toLocaleString('it-IT', {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            })}
+            {formatMoment(merge.at)}
             .
           </p>
           <div className="item-actions">
@@ -107,12 +99,8 @@ export function UndoMerge({ crm }: { crm: Crm }) {
                 <div>
                   <p>
                     Tutto il CRM torna com'era prima dell'unione. Si perdono anche le
-                    modifiche fatte dopo, importazioni comprese: per conservarle,
-                    esporta prima i dati.
+                    modifiche fatte dopo.
                   </p>
-                  <div className="item-actions">
-                    <ExportButton data={crm} />
-                  </div>
                 </div>
               }
               onConfirm={() =>

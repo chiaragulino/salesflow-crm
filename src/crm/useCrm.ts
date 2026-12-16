@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react'
 import type {
   Activity,
   Appointment,
+  CallTarget,
   Company,
   Contact,
   CrmData,
   EmailDraft,
   Opportunity,
+  Prospect,
   Salesperson,
   Stage,
 } from './model.ts'
 import { openSession } from './session.ts'
-import { BEFORE_IMPORT_KEY, DATA_KEY, keepCopy } from './storage.ts'
+import { DATA_KEY } from './storage.ts'
 import * as store from './store.ts'
 
 export function useCrm() {
@@ -43,14 +45,6 @@ export function useCrm() {
     saveFailed,
     changedElsewhere,
     dismissChangedElsewhere: () => setChangedElsewhere(false),
-    /** Sostituisce tutti i dati; false se non è riuscita la copia degli attuali. */
-    replaceData: (next: CrmData) => {
-      session.sync()
-      const copy = JSON.stringify(session.current())
-      if (!keepCopy(localStorage, BEFORE_IMPORT_KEY, copy)) return false
-      commit(() => next)
-      return true
-    },
     saveSalesperson: (salesperson: Salesperson) =>
       commit((data) => store.saveSalesperson(data, salesperson)),
     saveCompany: (company: Company) =>
@@ -99,6 +93,18 @@ export function useCrm() {
       commit((data) => store.undoHeld(data, appointment, lastContact)),
     deleteAppointment: (id: string) =>
       commit((data) => store.deleteAppointment(data, id)),
+    saveCall: (call: Activity, next: Parameters<typeof store.saveCall>[2]) =>
+      commit((data) => store.saveCall(data, call, next)),
+    addCallTarget: (target: CallTarget) =>
+      commit((data) => store.addCallTarget(data, target)),
+    removeCallTarget: (id: string) =>
+      commit((data) => store.removeCallTarget(data, id)),
+    saveProspect: (prospect: Prospect) =>
+      commit((data) => store.saveProspect(data, prospect)),
+    deleteProspect: (id: string) =>
+      commit((data) => store.deleteProspect(data, id)),
+    convertProspect: (id: string, existingId: string | null) =>
+      commit((data) => store.convertProspect(data, id, existingId)),
     saveDraft: (draft: EmailDraft) =>
       commit((data) => store.saveDraft(data, draft)),
     deleteDraft: (id: string) => commit((data) => store.deleteDraft(data, id)),

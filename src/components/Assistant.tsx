@@ -6,6 +6,7 @@ import {
   formatDate,
   formatEuro,
   nextStep,
+  formatMoment,
 } from '../crm/model.ts'
 import type { Contact, EmailDraft, Opportunity } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
@@ -27,11 +28,6 @@ const isDraft = (draft: typeof emptyDraft) =>
   ) &&
   // Vuota finché la bozza non viene salvata.
   (draft.updatedAt === '' || !Number.isNaN(Date.parse(draft.updatedAt)))
-
-const dateTimeFormat = new Intl.DateTimeFormat('it-IT', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
 
 export function Assistant({ crm }: { crm: Crm }) {
   const [work, setWork] = usePersistentState<DraftsInProgress>(
@@ -205,7 +201,7 @@ export function Assistant({ crm }: { crm: Crm }) {
                   isEdited
                     ? 'Modifiche non salvate'
                     : isSaved
-                      ? `Salvata il ${dateTimeFormat.format(new Date(current.updatedAt))}`
+                      ? `Salvata il ${formatMoment(current.updatedAt)}`
                       : 'Bozza non ancora salvata'
                 }
                 autoFocus={focusId === current.id}
@@ -258,7 +254,7 @@ export function Assistant({ crm }: { crm: Crm }) {
                     <p>
                       {unsaved.includes(draft)
                         ? 'Modifiche non salvate'
-                        : `Salvata il ${dateTimeFormat.format(new Date(draft.updatedAt))}`}
+                        : `Salvata il ${formatMoment(draft.updatedAt)}`}
                     </p>
                   </li>
                 ))}

@@ -13,7 +13,7 @@ export function writeBackup(data: CrmData) {
 }
 
 /**
- * Legge un file esportato, oppure i dati copiati dalla schermata di errore. Non
+ * Legge una copia dei dati, oppure i dati copiati dalla schermata di errore. Non
  * modifica nulla: chi importa deve prima confermare.
  */
 export function readBackup(text: string): Loaded | { error: string } {

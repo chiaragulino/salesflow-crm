@@ -19,7 +19,7 @@ Se PowerShell blocca `npm`, usa `npm.cmd` (per esempio `npm.cmd run dev`).
 
 I dati stanno nel `localStorage` del browser, nella chiave `salesflow-crm-v3`:
 aziende, contatti, opportunità (trattative), commerciali, attività (timeline),
-appuntamenti e bozze email. Al primo avvio i dati della versione precedente (`salesflow-crm-v2`,
+appuntamenti, liste di chiamata, prospect di LinkedIn e bozze email. Al primo avvio i dati della versione precedente (`salesflow-crm-v2`,
 o `salesflow-crm-v1`) vengono convertiti; l'originale non viene modificato e
 resta come copia di sicurezza.
 
@@ -28,10 +28,8 @@ blocca l'app: i testi essenziali diventano "da completare", le date illeggibili
 restano vuote e si leggono "n.d.". L'app elenca cosa controllare e conserva
 l'originale in `salesflow-crm-v3-prima-della-riparazione`.
 
-Nella sezione Dati e copie si possono esportare tutti i dati in un file e
-reimportarli. L'importazione sostituisce i dati attuali, chiede conferma e ne
-conserva una copia in `salesflow-crm-v3-prima-dell-importazione`, ripristinabile.
-Il file non comprende le soglie e il lavoro non salvato nell'Assistente.
+L'app non esporta né importa i dati: esistono solo in questo browser. Cancellare i
+dati del browser li elimina.
 
 Con l'app aperta in due schede, ogni salvataggio parte dai dati più recenti. Se
 però si modifica la stessa voce in entrambe, vale l'ultimo salvataggio.
@@ -51,7 +49,7 @@ copiarli. Un contatto può non avere un'azienda.
   sono segnalati come possibili doppioni e si uniscono solo con conferma. Anche
   un'email già usata da un altro contatto viene segnalata, senza bloccare.
 - Prima di unire, la conferma elenca cosa si sposta e quali dati si scartano, e
-  permette di esportare. L'app salva una copia in
+  l'app salva una copia in
   `salesflow-crm-v3-prima-dell-unione`; se non ci riesce non unisce. Si può
   annullare solo l'ultima unione: tutto il CRM torna a quel momento, quindi si
   perdono anche le modifiche successive.
@@ -63,7 +61,8 @@ copiarli. Un contatto può non avere un'azienda.
 
 ## Commerciali
 
-L'anagrafica è nella sezione Commerciali. Un commerciale si disattiva, non si
+L'anagrafica è in Settings, Commerciali e team, con le trattative assegnate e le
+attività svolte da ogni persona. Un commerciale si disattiva, non si
 elimina: resta visibile dove è già assegnato ma non si può più scegliere.
 
 - Un nuovo contatto richiede un commerciale. Quelli già "Non assegnato" restano
@@ -73,6 +72,9 @@ elimina: resta visibile dove è già assegnato ma non si può più scegliere.
   avevano quando il contatto passa a un altro commerciale; se non ne avevano
   uno, prendono il primo assegnato al contatto.
 - I cambi vengono registrati in timeline con il nome precedente e il nuovo.
+- Ogni attività completata registra chi ne era responsabile in quel momento, e
+  resta sua anche dopo una riassegnazione o una disattivazione. Per quelle
+  completate prima di questa funzione l'autore non è noto e non viene dedotto.
 - Nel Report i contatti contano per il commerciale del contatto, trattative e
   vendite per il responsabile della trattativa.
 
@@ -133,12 +135,11 @@ non si confronta: il suo valore nei giorni passati non viene conservato.
 ## Oggi
 
 La pagina iniziale (`src/crm/today.ts`) dice cosa fare: attività di oggi, in
-ritardo e dei prossimi 7 giorni, contatti non sentiti da più di 21 giorni e
+ritardo e dei prossimi 7 giorni, contatti non sentiti da più di 21 giorni (modificabili) e
 trattative che richiedono attenzione, oltre agli appuntamenti. Ogni trattativa compare una volta sola, con
 tutti i motivi. Il commerciale scelto resta salvato in `salesflow-oggi-commerciale`.
 
-Le soglie si cambiano da questa pagina e stanno nella chiave
-`salesflow-soglie-inattivita`:
+Le soglie si cambiano in Settings, Preferenze commerciali:
 
 - Senza attività recente: nessuna attività svolta, cambio di fase o creazione da
   più di 14 giorni.
@@ -166,8 +167,49 @@ facoltativi. Si crea da Oggi, dal contatto o dalla trattativa.
 - Le attività già presenti restano attività. L'app non invia inviti e non è
   collegata ad alcun calendario.
 
-I dati salvati o esportati prima degli appuntamenti si leggono normalmente:
-l'elenco parte vuoto.
+I dati salvati prima degli appuntamenti si leggono normalmente: l'elenco parte
+vuoto. Lo stesso vale per liste di chiamata e prospect.
+
+## Weekly Dialer
+
+La pagina (`src/crm/calls.ts`) prepara le chiamate di una settimana, da lunedì a
+domenica, e ne registra l'esito. L'app non telefona e non è collegata a un
+centralino: le chiamate si fanno fuori e si registrano a mano.
+
+- La lista si compila a mano; i suggerimenti sono contatti non raggiunti la
+  settimana prima, con un'attività prevista o da richiamare.
+- Raggiunto: interessato, da richiamare, appuntamento fissato, non interessato.
+  Non raggiunto: non risponde, segreteria, occupato, numero errato.
+- Una chiamata senza risposta conta come effettuata, ma non aggiorna l'ultimo
+  contatto e non è un'attività recente per punteggio e trattative ferme.
+- "Da richiamare" crea un'attività con la data del richiamo; "Appuntamento
+  fissato" crea l'appuntamento. La fase della trattativa non cambia mai.
+- Le chiamate senza esito, per esempio quelle dell'Assistente, contano come
+  effettuate ma non come contatti raggiunti.
+- Il filtro per commerciale usa per la lista chi deve chiamare, per i conteggi
+  delle chiamate chi le ha fatte.
+
+## LinkedIn
+
+La pagina raccoglie le persone individuate su LinkedIn, con stato, prossimo passo
+e interazioni scritte a mano. Non c'è alcun collegamento con LinkedIn.
+
+Un prospect non è un contatto e non entra in Oggi, Report e punteggio. Con una
+conferma diventa un contatto con provenienza LinkedIn, oppure si collega a uno
+esistente; prima l'app segnala chi ha lo stesso nome o lo stesso profilo.
+
+## Settings
+
+- Commerciali e team: vedi Commerciali.
+- Lingua e formati: scrittura di date e importi. Lingua e valuta sono solo
+  italiano ed euro.
+- Notifiche e promemoria: cosa contare nel numero accanto a Oggi. Nessun avviso
+  esce dall'app.
+- Preferenze commerciali: giorni lavorativi (un avviso se una data cade altrove),
+  soglie delle trattative e intervallo per i richiami.
+
+Le preferenze stanno in `salesflow-impostazioni`, le soglie in
+`salesflow-soglie-inattivita`: non modificano i dati del CRM.
 
 ## Dati precedenti
 
@@ -196,5 +238,6 @@ trattativa solo i propri dati. Le trattative vinte o perse non hanno punteggio.
 
 ## Analisi delle chiamate
 
-È una simulazione: `src/crm/callAnalysis.ts` cerca parole ed espressioni in
+L'Assistente si apre dalle schede di contatto e trattativa e dal Weekly Dialer. È
+una simulazione: `src/crm/callAnalysis.ts` cerca parole ed espressioni in
 italiano. Non capisce il contesto, quindi il risultato va sempre controllato.

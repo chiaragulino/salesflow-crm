@@ -1,6 +1,7 @@
 import { newCompany } from './companies.ts'
-import { contactStatuses, sources, stageInfo, stages } from './model.ts'
+import { callOutcomes, contactStatuses, sources, stageInfo, stages } from './model.ts'
 import type { Company } from './model.ts'
+import { prospectStatuses } from './prospects.ts'
 
 export type Raw = Record<string, unknown>
 
@@ -208,7 +209,7 @@ export function repair(raw: Raw, note: Note): Raw {
       : 'pianificata'
     if (type !== item.type) note(`${where}: tipo non valido`)
     if (status !== item.status) note(`${where}: stato non valido, impostata da fare`)
-    const { completedOn, call, assignment, ...rest } = item
+    const { completedOn, call, assignment, outcome, notes, ownerId, ...rest } = item
     const fixed: Raw = {
       ...rest,
       ...links(item, where),
@@ -218,6 +219,10 @@ export function repair(raw: Raw, note: Note): Raw {
       status,
     }
     if (isDate(completedOn)) fixed.completedOn = completedOn
+    if (ownerId !== undefined) fixed.ownerId = text(ownerId) || null
+    if (notes !== undefined) fixed.notes = text(notes)
+    if (callOutcomes.some((other) => other.id === outcome)) fixed.outcome = outcome
+    else if (outcome !== undefined) note(`${where}: esito della chiamata illeggibile`)
     if (isRecord(assignment)) {
       fixed.assignment = { from: text(assignment.from), to: text(assignment.to) }
     }
@@ -272,6 +277,58 @@ export function repair(raw: Raw, note: Note): Raw {
     }
   })
 
+  const isContact = (id: unknown) =>
+    contacts.some((contact) => (contact as Raw).id === id)
+
+  const callList = records('callList', 'Lista chiamate').flatMap((item) => {
+    if (!isDate(item.week) || !isContact(item.contactId)) {
+      note('Lista chiamate: non caricata una voce senza settimana o contatto')
+      return []
+    }
+    return [{ ...item, ownerId: text(item.ownerId) || null, reason: text(item.reason) }]
+  })
+
+  const prospects = records('prospects', 'Prospect').map((item) => {
+    const name = required(item.name, 'Prospect da completare', 'Prospect', 'nome')
+    const where = `Prospect "${name}"`
+    checkOwner(item, where)
+    const contactId = isContact(item.contactId) ? item.contactId : null
+    if (item.contactId && !contactId) note(`${where}: il contatto collegato non esiste più`)
+    const valid = prospectStatuses.some((status) => status.id === item.status)
+    if (!valid) note(`${where}: stato non valido, impostato Da contattare`)
+    const saved = Array.isArray(item.interactions) ? item.interactions : []
+    const interactions = saved
+      .filter((entry) => isRecord(entry) && isDate(entry.date))
+      .map((entry) => ({
+        ...entry,
+        id: text(entry.id) || crypto.randomUUID(),
+        kind: text(entry.kind) || 'Altro',
+        text: text(entry.text),
+      }))
+    if (!Array.isArray(item.interactions) || interactions.length < saved.length) {
+      note(`${where}: interazioni incomplete`)
+    }
+    return {
+      ...item,
+      name,
+      role: text(item.role),
+      company: text(item.company),
+      linkedin: text(item.linkedin),
+      ownerId: text(item.ownerId) || null,
+      status: !valid
+        ? 'da-contattare'
+        : item.status === 'convertito' && !contactId
+          ? 'in-conversazione'
+          : item.status,
+      nextStep: text(item.nextStep),
+      nextDate: isDate(item.nextDate) ? item.nextDate : '',
+      notes: text(item.notes),
+      contactId,
+      createdOn: optionalDay(item.createdOn),
+      interactions,
+    }
+  })
+
   const drafts = records('drafts', 'Bozze email').map((item) => {
     const where = `Bozza "${text(item.subject) || 'Senza oggetto'}"`
     const saved = text(item.updatedAt)
@@ -293,6 +350,8 @@ export function repair(raw: Raw, note: Note): Raw {
     opportunities,
     activities,
     appointments,
+    callList,
+    prospects,
     drafts,
   }
 }

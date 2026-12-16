@@ -59,17 +59,20 @@ export function ContactOptions({
   crm,
   currentId,
   companyId,
+  excluded = [],
 }: {
   crm: Crm
   currentId?: string
   /** Solo i contatti di un'azienda */
   companyId?: string
+  excluded?: string[]
 }) {
   return crm.contacts
     .filter(
       (item) =>
         item.id === currentId ||
         (item.archivedOn === null &&
+          !excluded.includes(item.id) &&
           (companyId === undefined || item.companyId === companyId)),
     )
     .map((item) => (

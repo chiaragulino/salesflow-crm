@@ -15,7 +15,7 @@ import { currentPeriod, formatMonth, periodLabel, previousPeriod } from '../crm/
 import { isOngoing, lossesByReason, reportMetrics, weeksUntil } from '../crm/report.ts'
 import type { ReportMetrics } from '../crm/report.ts'
 import type { Crm } from '../crm/useCrm.ts'
-import { useThresholds } from '../useThresholds.ts'
+import { usePreferences } from '../usePreferences.ts'
 import { Columns } from './Columns.tsx'
 import { OpportunityDialog } from './OpportunityDialog.tsx'
 import { PageHead } from './PageHead.tsx'
@@ -46,7 +46,7 @@ export function Report({ crm }: { crm: Crm }) {
     ...noFilters,
     period: currentPeriod('settimana'),
   }))
-  const [thresholds] = useThresholds()
+  const { thresholds } = usePreferences()
   const { period } = filters
 
   const selected = selectDeals(crm, filters)
@@ -225,8 +225,8 @@ export function Report({ crm }: { crm: Crm }) {
       <section className="team" aria-labelledby="report-missing">
         <h2 id="report-missing">Non ancora misurabili</h2>
         <p>
-          Chiamate, contatti raggiunti ed email: il CRM non registra ancora esiti e
-          invii. Conversioni tra le fasi: servono dati raccolti con
+          Email: il CRM non registra gli invii. Chiamate e contatti raggiunti si vedono
+          nel <a href="#dialer">Weekly Dialer</a>. Conversioni tra le fasi: servono dati raccolti con
           fasi definite in modo univoco.
         </p>
       </section>

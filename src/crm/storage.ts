@@ -10,11 +10,13 @@ import { findCompany, newCompany } from './companies.ts'
 import type {
   Activity,
   Appointment,
+  CallTarget,
   Company,
   Contact,
   CrmData,
   EmailDraft,
   Opportunity,
+  Prospect,
   Salesperson,
   Stage,
 } from './model.ts'
@@ -30,15 +32,13 @@ import {
 /** Versioni precedenti: si leggono una volta e non si modificano mai. */
 export const V1_KEY = 'salesflow-crm-v1'
 export const V2_KEY = 'salesflow-crm-v2'
-/** Versione dei dati attuali, scritta anche nei dati e nei file esportati. */
+/** Versione dei dati attuali, scritta anche nei dati e nelle copie. */
 export const VERSION = 3
 export const DATA_KEY = 'salesflow-crm-v3'
 /** Copia dei dati illeggibili, per non sovrascriverli. */
 export const DAMAGED_KEY = 'salesflow-crm-v3-danneggiato'
 /** Copia dei dati com'erano prima dell'ultima riparazione. */
 export const BEFORE_REPAIR_KEY = 'salesflow-crm-v3-prima-della-riparazione'
-/** Copia dei dati com'erano prima dell'ultima importazione. */
-export const BEFORE_IMPORT_KEY = 'salesflow-crm-v3-prima-dell-importazione'
 /** Copia dei dati com'erano prima dell'ultima unione di aziende. */
 export const BEFORE_MERGE_KEY = 'salesflow-crm-v3-prima-dell-unione'
 
@@ -196,6 +196,8 @@ function readRaw(stored: Raw, note: Note): CrmData | null {
     opportunities: StoredOpportunity[]
     activities: Activity[]
     appointments: Appointment[]
+    callList: CallTarget[]
+    prospects: Prospect[]
     drafts: EmailDraft[]
   }
   const salespeople: Salesperson[] = Array.isArray(raw.salespeople)
@@ -275,11 +277,16 @@ function readRaw(stored: Raw, note: Note): CrmData | null {
     })),
     contacts,
     opportunities,
-    activities: raw.activities,
+    activities: raw.activities.map((item) =>
+      // Assente vuol dire "non registrato": non si deduce dopo.
+      item.ownerId === undefined ? item : { ...item, ownerId: known(item.ownerId) },
+    ),
     appointments: raw.appointments.map((item) => ({
       ...item,
       ownerId: known(item.ownerId),
     })),
+    callList: raw.callList.map((item) => ({ ...item, ownerId: known(item.ownerId) })),
+    prospects: raw.prospects.map((item) => ({ ...item, ownerId: known(item.ownerId) })),
     drafts: raw.drafts,
   }
   if (!isOld) return data
@@ -348,7 +355,7 @@ export function openData(store: Store): Loaded {
         loaded.repairs.length === 0 || keepCopy(store, BEFORE_REPAIR_KEY, current)
       if (!safe) {
         loaded.repairs.push(
-          "Manca lo spazio per una copia dell'originale: esporta i dati prima di modificarli",
+          "Manca lo spazio per una copia dell'originale: i dati riparati non sono ancora salvati",
         )
       } else if (serialize(loaded.data) !== current) {
         saveData(store, loaded.data)
