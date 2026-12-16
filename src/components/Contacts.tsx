@@ -1,0 +1,140 @@
+import { useState } from 'react'
+import {
+  contactStatuses,
+  formatDate,
+  formatEuro,
+  isOpen,
+  ownerName,
+  totalValue,
+} from '../crm/model.ts'
+import type { ContactStatus } from '../crm/model.ts'
+import { ALL_OWNERS, matchesOwner } from '../crm/owners.ts'
+import { scoreContact } from '../crm/scoring.ts'
+import type { Crm } from '../crm/useCrm.ts'
+import { ContactDialog } from './ContactDialog.tsx'
+import { OwnerFilter } from './OwnerOptions.tsx'
+
+export function Contacts({ crm }: { crm: Crm }) {
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<'tutti' | ContactStatus>('tutti')
+  const [owner, setOwner] = useState<string>(ALL_OWNERS)
+  // Id del contatto aperto, oppure 'new'
+  const [editing, setEditing] = useState<string | null>(null)
+
+  const search = query.trim().toLowerCase()
+  const rows = crm.contacts
+    .filter(
+      (contact) =>
+        (status === 'tutti' || contact.status === status) &&
+        matchesOwner(owner, contact.ownerId) &&
+        [contact.name, contact.company, contact.email].some((text) =>
+          text.toLowerCase().includes(search),
+        ),
+    )
+    .map((contact) => ({
+      contact,
+      score: scoreContact(contact, crm),
+      open: crm.opportunities.filter(
+        (item) => item.contactId === contact.id && isOpen(item),
+      ),
+    }))
+    .sort((a, b) => b.score.total - a.score.total)
+
+  return (
+    <>
+      <div className="page-head">
+        <h1>Contatti</h1>
+        <button className="primary" onClick={() => setEditing('new')}>
+          Nuovo contatto
+        </button>
+      </div>
+
+      <div className="filters">
+        <input
+          type="search"
+          aria-label="Cerca contatti"
+          placeholder="Cerca nome, azienda o email"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <select
+          aria-label="Filtra per stato"
+          value={status}
+          onChange={(event) => setStatus(event.target.value as typeof status)}
+        >
+          <option value="tutti">Tutti gli stati</option>
+          {contactStatuses.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+        <OwnerFilter
+          salespeople={crm.salespeople}
+          value={owner}
+          onChange={setOwner}
+        />
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="empty">
+          {crm.contacts.length === 0
+            ? 'Non ci sono contatti. Aggiungi il primo.'
+            : 'Nessun contatto corrisponde a ricerca e filtri.'}
+        </p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Contatto</th>
+              <th>Stato</th>
+              <th>Commerciale</th>
+              <th className="wide-only">Ultimo contatto</th>
+              <th className="wide-only number">Trattative aperte</th>
+              <th className="number">Punteggio</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ contact, score, open }) => (
+              <tr key={contact.id}>
+                <td>
+                  <button className="link" onClick={() => setEditing(contact.id)}>
+                    {contact.name}
+                  </button>
+                  <div>{contact.company}</div>
+                </td>
+                <td>
+                  {contactStatuses.find((item) => item.id === contact.status)?.label}
+                </td>
+                <td>{ownerName(crm.salespeople, contact.ownerId)}</td>
+                <td className="wide-only">{formatDate(contact.lastContact)}</td>
+                <td className="wide-only number">
+                  {open.length > 0
+                    ? `${formatEuro(totalValue(open))} (${open.length})`
+                    : 'Nessuna'}
+                </td>
+                <td className="number">
+                  <strong>
+                    {score.total}/{score.max}
+                  </strong>
+                  <div className={`level ${score.level.toLowerCase()}`}>
+                    {score.level}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {editing && (
+        <ContactDialog
+          key={editing}
+          contact={crm.contacts.find((item) => item.id === editing)}
+          crm={crm}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
+  )
+}

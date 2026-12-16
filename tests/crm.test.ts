@@ -1,0 +1,577 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { mailtoLink, suggestNextActions } from '../src/crm/assistant.ts'
+import { analyzeCall } from '../src/crm/callAnalysis.ts'
+import {
+  addDays,
+  dateFromToday,
+  isOpen,
+  nextActivity,
+  totalValue,
+  withStage,
+} from '../src/crm/model.ts'
+import type { Activity, CrmData, Opportunity } from '../src/crm/model.ts'
+import {
+  bottlenecks,
+  idleDays,
+  metricsOf,
+  noFilters,
+  salesTrend,
+  selectDeals,
+  stageReport,
+} from '../src/crm/analytics.ts'
+import { ALL_OWNERS, NO_OWNER } from '../src/crm/owners.ts'
+import { currentPeriod, inPeriod, periodLabel, periodsSince } from '../src/crm/periods.ts'
+import { scoreContact, scoreOpportunity } from '../src/crm/scoring.ts'
+import { createDemoData } from '../src/crm/seed.ts'
+import { BEFORE_HISTORY_KEY, DAMAGED_KEY, V1_KEY, V2_KEY, loadData } from '../src/crm/storage.ts'
+import * as store from '../src/crm/store.ts'
+
+function fakeStorage(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial))
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  }
+}
+
+const v1 = {
+  contacts: [
+    { id: 'c1', name: 'Elena Marchetti', company: 'Officine Valdarno', role: '', email: 'e@valdarno.example', phone: '', status: 'lead', source: 'Passaparola', lastContact: dateFromToday(-2) },
+    { id: 'x', name: 'Aggiunto a mano', company: 'Ditta', role: '', email: '', phone: '', status: 'cliente', source: 'Evento', lastContact: dateFromToday(-30) },
+  ],
+  deals: [
+    { id: 'd1', title: 'Gestionale', contactId: 'c1', value: 28000, stage: 'negoziazione', expectedClose: '2026-12-28' },
+    { id: 'd2', title: 'Sito', contactId: 'x', value: 700, stage: 'qualificato', expectedClose: '2027-01-28' },
+    { id: 'd3', title: 'App', contactId: 'x', value: 900, stage: 'perso', expectedClose: '2026-01-28' },
+  ],
+}
+
+const get = (data: CrmData, id: string) =>
+  data.opportunities.find((item) => item.id === id) as Opportunity
+const contactOf = (data: CrmData, id: string) => {
+  const contact = data.contacts.find((item) => item.id === id)
+  assert.ok(contact)
+  return contact
+}
+
+test('la migrazione dalla v1 conserva contatti e trattative e non tocca la v1', () => {
+  const raw = JSON.stringify(v1)
+  const storage = fakeStorage({ [V1_KEY]: raw })
+  const data = loadData(storage)
+
+  assert.deepEqual(
+    data.contacts,
+    v1.contacts.map((contact) => ({ ...contact, ownerId: null })),
+  )
+  assert.ok(data.salespeople.length > 0)
+  assert.deepEqual(
+    data.opportunities.map((item) => [item.id, item.title, item.value, item.stage, item.probability, item.company]),
+    [
+      ['d1', 'Gestionale', 28000, 'negoziazione', 75, 'Officine Valdarno'],
+      ['d2', 'Sito', 700, 'qualificazione', 10, 'Ditta'],
+      ['d3', 'App', 900, 'perso', 0, 'Ditta'],
+    ],
+  )
+  assert.equal(storage.getItem(V1_KEY), raw)
+  // Il secondo avvio legge la v2, senza ripartire dalla v1.
+  const edited = store.deleteOpportunity(data, 'd3')
+  storage.setItem(V2_KEY, JSON.stringify(edited))
+  assert.deepEqual(loadData(storage), edited)
+})
+
+test('i dati v2 illeggibili vengono messi da parte prima di ripartire', () => {
+  const storage = fakeStorage({ [V2_KEY]: '{rotto' })
+  assert.equal(loadData(storage).contacts.length, 12)
+  assert.equal(storage.getItem(DAMAGED_KEY), '{rotto')
+})
+
+test('un contatto con due trattative: totali senza doppi conteggi', () => {
+  let data = createDemoData()
+  const before = totalValue(data.opportunities.filter(isOpen))
+  data = store.saveOpportunity(data, { ...get(data, 'd1'), id: 'nuova', title: 'Seconda', value: 5000, stage: 'qualificazione' }, null)
+  const mine = data.opportunities.filter((item) => item.contactId === 'c1')
+  assert.equal(mine.length, 2)
+  assert.equal(totalValue(mine), 33000)
+  assert.equal(totalValue(data.opportunities.filter(isOpen)), before + 5000)
+
+  // Modificare non duplica; chiudere toglie dal valore aperto.
+  data = store.saveOpportunity(data, { ...get(data, 'nuova'), value: 6000 }, null)
+  assert.equal(totalValue(data.opportunities.filter(isOpen)), before + 6000)
+  data = store.changeStage(data, 'nuova', 'vinto')
+  assert.equal(get(data, 'nuova').probability, 100)
+  assert.equal(totalValue(data.opportunities.filter(isOpen)), before)
+})
+
+test('la probabilità segue la fase solo se non è personalizzata', () => {
+  const typical = { stage: 'qualificazione', probability: 10 } as const
+  const custom = { stage: 'qualificazione', probability: 42 } as const
+  assert.equal(withStage<Pick<Opportunity, 'stage' | 'probability'>>(typical, 'negoziazione').probability, 75)
+  assert.equal(withStage<Pick<Opportunity, 'stage' | 'probability'>>(custom, 'negoziazione').probability, 42)
+  assert.equal(withStage<Pick<Opportunity, 'stage' | 'probability'>>(custom, 'perso').probability, 0)
+})
+
+test('la prossima attività si crea, si aggiorna e si elimina dalla trattativa', () => {
+  let data = createDemoData()
+  const next = () => nextActivity(data.activities.filter((item) => item.opportunityId === 'd2'))
+  data = store.saveOpportunity(data, get(data, 'd2'), { title: 'Chiamare', date: dateFromToday(2) })
+  const id = next()?.id
+  data = store.saveOpportunity(data, get(data, 'd2'), { title: 'Scrivere', date: dateFromToday(3) })
+  assert.equal(next()?.id, id)
+  assert.equal(next()?.title, 'Scrivere')
+  data = store.saveOpportunity(data, get(data, 'd2'), null)
+  assert.equal(next(), undefined)
+})
+
+test('il punteggio somma i criteri, resta nei limiti e segue i dati', () => {
+  let data = createDemoData()
+  for (const contact of data.contacts) {
+    const score = scoreContact(contact, data)
+    assert.equal(score.max, 100)
+    assert.equal(score.total, score.criteria.reduce((sum, item) => sum + item.points, 0))
+    for (const item of score.criteria) {
+      assert.ok(item.points >= 0 && item.points <= item.max)
+      assert.equal(item.improve === null, item.points === item.max)
+    }
+  }
+  const total = () => scoreContact(contactOf(data, 'c3'), data).total
+  // 12 recenza + 15 valore + 5 fase + 5 provenienza
+  assert.equal(total(), 37)
+  data = store.saveOpportunity(data, { ...get(data, 'd3'), value: 25000 }, null)
+  assert.equal(total(), 47)
+  data = store.changeStage(data, 'd3', 'negoziazione')
+  assert.equal(total(), 64)
+  data = store.saveOpportunity(data, get(data, 'd3'), { title: 'Chiamare', date: dateFromToday(1) })
+  assert.equal(total(), 79)
+  assert.equal(scoreOpportunity(get(data, 'd3'), data)?.total, 79)
+  data = store.changeStage(data, 'd3', 'perso')
+  assert.equal(scoreOpportunity(get(data, 'd3'), data), null)
+  assert.ok(total() < 79)
+})
+
+test("l'analisi ricava bisogni, obiezioni, fase e data dal testo", () => {
+  const data = createDemoData()
+  const { report, email } = analyzeCall(
+    'Il cliente vuole integrare il magazzino con la contabilità. Il prezzo gli sembra troppo alto e chiede uno sconto. È molto interessato e vuole risentirci tra 10 giorni.',
+    contactOf(data, 'c2'),
+    get(data, 'd2'),
+    dateFromToday(0),
+  )
+  assert.match(report.needs, /integrare il magazzino/)
+  assert.doesNotMatch(report.needs, /risentirci/)
+  assert.match(report.objections, /sconto/)
+  assert.doesNotMatch(report.needs, /sconto/)
+  assert.equal(report.interest, 'Alto')
+  assert.equal(report.sentiment, 'Positivo')
+  assert.equal(report.suggestedStage, 'negoziazione')
+  assert.equal(report.followUpDate, dateFromToday(10))
+  // Le obiezioni sono appunti interni.
+  assert.doesNotMatch(email.body, /sconto|alto/)
+})
+
+test("l'analisi riconosce le negazioni e non fa retrocedere la fase", () => {
+  const data = createDemoData()
+  const run = (text: string, id = 'd1') =>
+    analyzeCall(text, contactOf(data, 'c1'), get(data, id), dateFromToday(0)).report
+
+  const lost = run('Non sono più interessati, hanno scelto un altro fornitore.')
+  assert.equal(lost.suggestedStage, 'perso')
+  assert.equal(lost.interest, 'Basso')
+  assert.equal(lost.sentiment, 'Negativo')
+
+  assert.equal(run('Fissiamo un appuntamento in sede.').suggestedStage, 'negoziazione')
+  assert.notEqual(run('Non ha firmato il contratto.').suggestedStage, 'vinto')
+  assert.equal(run('Nessun dubbio sul progetto.').objections, '')
+
+  const empty = run('Ok.')
+  assert.equal(empty.needs, '')
+  assert.equal(empty.sentiment, 'Neutro')
+})
+
+test('le date nel testo partono dal giorno della chiamata', () => {
+  const data = createDemoData()
+  // Un mercoledì nel futuro, così la data non viene riportata a oggi.
+  let wednesday = dateFromToday(1)
+  while (new Date(wednesday).getUTCDay() !== 3) wednesday = addDays(wednesday, 1)
+  const date = (text: string) =>
+    analyzeCall(text, contactOf(data, 'c1'), undefined, wednesday).report.followUpDate
+  assert.equal(date('Ci sentiamo domani.'), addDays(wednesday, 1))
+  assert.equal(date('Ci sentiamo dopodomani.'), addDays(wednesday, 2))
+  assert.equal(date('Ci sentiamo venerdì.'), addDays(wednesday, 2))
+  assert.equal(date('Ci sentiamo martedì della settimana prossima.'), addDays(wednesday, 6))
+  assert.equal(date('Richiamare fra due settimane.'), addDays(wednesday, 14))
+})
+
+test("la chiamata salvata aggiorna l'ultimo contatto, mai all'indietro", () => {
+  let data = createDemoData()
+  const call = (date: string): Activity => ({ id: 'k', contactId: 'c4', opportunityId: 'd4', type: 'chiamata', title: 'Chiamata', date, status: 'completata' })
+  data = store.saveActivity(data, call(dateFromToday(0)))
+  assert.equal(contactOf(data, 'c4').lastContact, dateFromToday(0))
+  data = store.saveActivity(data, call(dateFromToday(-50)))
+  assert.equal(contactOf(data, 'c4').lastContact, dateFromToday(0))
+  assert.equal(data.activities.filter((item) => item.id === 'k').length, 1)
+})
+
+test('le eliminazioni non lasciano riferimenti a trattative o contatti mancanti', () => {
+  let data = createDemoData()
+  data = store.saveDraft(data, { id: 'b', contactId: 'c1', opportunityId: 'd1', template: 'tempi', subject: 'S', body: 'B', updatedAt: '' })
+  const without = store.deleteOpportunity(data, 'd1')
+  assert.equal(without.drafts[0].opportunityId, null)
+  assert.equal(without.activities.find((item) => item.id === 'a1')?.opportunityId, null)
+
+  const gone = store.deleteContact(data, 'c1')
+  assert.equal(gone.drafts.length, 0)
+  assert.ok(![...gone.opportunities, ...gone.activities].some((item) => item.contactId === 'c1'))
+})
+
+test("cambiare azienda al contatto aggiorna le trattative che l'avevano uguale", () => {
+  let data = createDemoData()
+  data = store.saveContact(data, { ...contactOf(data, 'c1'), company: 'Nuovo nome' })
+  assert.equal(get(data, 'd1').company, 'Nuovo nome')
+  assert.equal(get(data, 'd2').company, 'Nordest Logistica')
+})
+
+test('suggerimenti solo per le trattative aperte', () => {
+  const data = createDemoData()
+  assert.equal(suggestNextActions(data).length, data.opportunities.filter(isOpen).length)
+  assert.equal(suggestNextActions(data)[0].opportunity.id, 'd4')
+})
+
+test('il link mailto codifica accenti, simboli e a capo', () => {
+  const link = mailtoLink('a+b@x.example', 'Perché & come?', 'Riga 1\nRiga 2 = 50%')
+  assert.ok(link.startsWith('mailto:a%2Bb@x.example?subject='))
+  const params = new URLSearchParams(link.slice(link.indexOf('?')))
+  assert.equal(params.get('subject'), 'Perché & come?')
+  assert.equal(params.get('body'), 'Riga 1\r\nRiga 2 = 50%')
+  assert.ok(!link.includes('+'))
+})
+
+test("i dati v2 senza anagrafica si completano e i responsabili scritti a mano diventano commerciali", () => {
+  const demo = createDemoData()
+  const without = (item: object, ...keys: string[]) =>
+    Object.fromEntries(Object.entries(item).filter(([key]) => !keys.includes(key)))
+  const old = {
+    ...without(demo, 'salespeople'),
+    contacts: demo.contacts.map((contact) => without(contact, 'ownerId')),
+    opportunities: demo.opportunities.map(
+      (item) => ({
+        ...without(item, 'ownerId', 'ownerInherited', 'closedOn'),
+        owner: item.id === 'd1' ? ' luca bassi ' : item.id === 'd2' || item.id === 'd3' ? 'Nome Nuovo' : '',
+      }),
+    ),
+  }
+  const storage = fakeStorage({ [V2_KEY]: JSON.stringify(old) })
+  const data = loadData(storage)
+  assert.ok(data.contacts.every((contact) => contact.ownerId === null))
+  assert.equal(get(data, 'd1').ownerId, 's2')
+  const created = data.salespeople.filter((item) => item.name === 'Nome Nuovo')
+  assert.equal(created.length, 1)
+  assert.equal(get(data, 'd2').ownerId, created[0].id)
+  assert.equal(get(data, 'd3').ownerId, created[0].id)
+  assert.deepEqual([get(data, 'd4').ownerId, get(data, 'd4').ownerInherited], [null, true])
+  assert.ok(!('owner' in get(data, 'd1')))
+  // Salvati subito: il secondo avvio trova gli stessi commerciali.
+  assert.deepEqual(loadData(storage), data)
+})
+
+test('cambiare commerciale aggiorna le trattative aperte ereditate e la timeline', () => {
+  let data = createDemoData()
+  const base = get(data, 'd1')
+  data = store.saveOpportunity(data, { ...base, id: 'manuale', ownerInherited: false, ownerId: 's2' }, null)
+  data = store.saveOpportunity(data, { ...base, id: 'chiusa', stage: 'vinto' }, null)
+  data = store.saveContact(data, { ...contactOf(data, 'c1'), ownerId: 's3' })
+
+  assert.equal(get(data, 'd1').ownerId, 's3')
+  assert.equal(get(data, 'manuale').ownerId, 's2')
+  assert.equal(get(data, 'chiusa').ownerId, 's1')
+  const log = () => data.activities.filter((item) => item.type === 'assegnazione')
+  assert.equal(log().length, 1)
+  assert.deepEqual(log()[0].assignment, { from: 'Anna Conti', to: 'Marta Villa' })
+  assert.equal(log()[0].contactId, 'c1')
+
+  // Salvare senza cambiare commerciale non aggiunge voci.
+  data = store.saveContact(data, { ...contactOf(data, 'c1'), phone: '1' })
+  assert.equal(log().length, 1)
+  data = store.saveContact(data, { ...contactOf(data, 'c1'), ownerId: null })
+  assert.deepEqual(log()[1].assignment, { from: 'Marta Villa', to: 'Non assegnato' })
+})
+
+test('il responsabile della trattativa eredita dal contatto e si può cambiare', () => {
+  let data = createDemoData()
+  data = store.saveOpportunity(data, { ...get(data, 'd1'), id: 'n', contactId: 'c5', ownerId: null, ownerInherited: true }, null)
+  assert.equal(get(data, 'n').ownerId, 's3')
+  assert.ok(!data.activities.some((item) => item.type === 'assegnazione'))
+
+  data = store.saveOpportunity(data, { ...get(data, 'n'), ownerId: 's1', ownerInherited: false }, null)
+  const entry = data.activities.at(-1)
+  assert.deepEqual([entry?.opportunityId, entry?.assignment], ['n', { from: 'Marta Villa', to: 'Anna Conti' }])
+  assert.equal(contactOf(data, 'c5').ownerId, 's3')
+})
+
+test('gli indicatori dei commerciali sommano al totale', () => {
+  let data = createDemoData()
+  data = store.saveSalesperson(data, { ...data.salespeople[0], active: false })
+  const all = metricsOf(data, noFilters)
+  const parts = [...data.salespeople.map((item) => item.id), NO_OWNER].map((owner) => metricsOf(data, { ...noFilters, owner }))
+  for (const key of ['created', 'open', 'openValue', 'weightedValue', 'won', 'wonValue', 'lost', 'lostValue'] as const) {
+    assert.equal(parts.reduce((sum, part) => sum + part[key], 0), all[key], key)
+  }
+  assert.equal(parts.reduce((sum, part) => sum + part.contacts, 0), data.contacts.length)
+  assert.equal(all.contacts, data.contacts.length - metricsOf(data, { ...noFilters, owner: NO_OWNER }).contacts)
+  assert.equal(noFilters.owner, ALL_OWNERS)
+})
+
+test('una vendita senza responsabile prende il primo commerciale del contatto e poi lo conserva', () => {
+  let data = createDemoData()
+  data = store.saveContact(data, { ...contactOf(data, 'c8'), ownerId: null })
+  // Togliere il commerciale al contatto non lascia la trattativa senza responsabile.
+  assert.equal(get(data, 'd7').ownerId, 's1')
+  data = {
+    ...data,
+    opportunities: data.opportunities.map((item) =>
+      item.id === 'd7' ? { ...item, ownerId: null } : item,
+    ),
+  }
+  data = store.saveContact(data, { ...contactOf(data, 'c8'), ownerId: 's2' })
+  assert.equal(get(data, 'd7').ownerId, 's2')
+  data = store.saveContact(data, { ...contactOf(data, 'c8'), ownerId: 's3' })
+  assert.equal(get(data, 'd7').ownerId, 's2')
+})
+
+test('la data di chiusura si registra, si corregge e si azzera riaprendo', () => {
+  const today = dateFromToday(0)
+  let data = store.changeStage(createDemoData(), 'd1', 'vinto')
+  assert.equal(get(data, 'd1').closedOn, today)
+  data = store.saveOpportunity(data, { ...get(data, 'd1'), closedOn: '2026-03-10' }, null)
+  assert.equal(get(data, 'd1').closedOn, '2026-03-10')
+  data = store.changeStage(data, 'd1', 'negoziazione')
+  assert.equal(get(data, 'd1').closedOn, null)
+  data = store.changeStage(data, 'd1', 'perso')
+  assert.equal(get(data, 'd1').closedOn, today)
+})
+
+test('le trattative già chiuse senza data prendono quella prevista, mai futura', () => {
+  const demo = createDemoData()
+  const old = {
+    ...demo,
+    opportunities: demo.opportunities.map((item) => ({
+      ...item,
+      closedOn: undefined,
+      expectedClose: item.id === 'd8' ? dateFromToday(30) : item.expectedClose,
+    })),
+  }
+  const storage = fakeStorage({ [V2_KEY]: JSON.stringify(old) })
+  const data = loadData(storage)
+  assert.equal(get(data, 'd7').closedOn, dateFromToday(-9))
+  assert.equal(get(data, 'd8').closedOn, dateFromToday(0))
+  assert.equal(get(data, 'd1').closedOn, null)
+  assert.equal(JSON.parse(storage.getItem(V2_KEY) ?? '').opportunities[7].closedOn, dateFromToday(0))
+})
+
+test('mese, trimestre e anno includono le date giuste', () => {
+  const q4 = { kind: 'trimestre', key: '2025-T4' } as const
+  assert.deepEqual(['2025-09-30', '2025-10-01', '2025-12-31', '2026-01-01'].map((date) => inPeriod(q4, date)), [false, true, true, false])
+  assert.equal(inPeriod({ kind: 'mese', key: '2025-12' }, '2025-12-31'), true)
+  assert.equal(inPeriod({ kind: 'anno', key: '2025' }, '2026-01-01'), false)
+  assert.equal(inPeriod({ kind: 'sempre', key: '' }, null), false)
+  assert.equal(periodLabel(q4), '4° trimestre 2025')
+  assert.equal(periodLabel({ kind: 'mese', key: '2025-12' }), 'dicembre 2025')
+  // Elenco continuo fino a oggi, anche senza chiusure in mezzo.
+  const months = periodsSince('mese', ['2024-11-20'])
+  assert.deepEqual(months[0], currentPeriod('mese'))
+  assert.equal(months.at(-1)?.key, '2024-11')
+  assert.ok(months.some((item) => item.key === '2025-02'))
+  assert.deepEqual(periodsSince('anno', []), [currentPeriod('anno')])
+})
+
+// Dati minimi e con date fisse, per calcolare i risultati attesi a mano.
+function smallData(): CrmData {
+  const demo = createDemoData()
+  const deal = (
+    id: string,
+    ownerId: string,
+    value: number,
+    stage: Opportunity['stage'],
+    createdOn: string,
+    closedOn: string | null,
+    probability = 50,
+  ): Opportunity => ({
+    ...demo.opportunities[0], id, title: id, ownerId, ownerInherited: false, value, stage, probability, createdOn, closedOn,
+    expectedClose: '2025-12-31', lossReason: stage === 'perso' ? 'Prezzo' : '', stageHistory: [],
+  })
+  return {
+    ...demo,
+    activities: [],
+    opportunities: [
+      deal('aperta1', 's1', 1000, 'negoziazione', '2025-01-10', null, 50),
+      deal('aperta2', 's2', 4000, 'qualificazione', '2025-05-10', null, 25),
+      deal('vinta1', 's1', 2000, 'vinto', '2025-01-01', '2025-01-31'),
+      deal('vinta2', 's1', 3000, 'vinto', '2025-03-01', '2025-04-10'),
+      deal('persa1', 's2', 5000, 'perso', '2025-01-01', '2025-02-20'),
+    ],
+  }
+}
+const during = (kind: 'mese' | 'trimestre' | 'anno' | 'intervallo', key: string) => ({ ...noFilters, period: { kind, key } })
+
+test('gli indicatori corrispondono ai calcoli fatti a mano', () => {
+  assert.deepEqual(metricsOf(smallData(), { ...noFilters, owner: 's1' }), {
+    contacts: 4, created: 3, open: 1, openValue: 1000, weightedValue: 500, won: 2, wonValue: 5000,
+    lost: 0, lostValue: 0, successRate: 100, averageValue: 2000, cycleDays: 35,
+  })
+  const q1 = metricsOf(smallData(), during('trimestre', '2025-T1'))
+  assert.deepEqual(
+    [q1.created, q1.open, q1.openValue, q1.won, q1.wonValue, q1.lost, q1.lostValue, q1.successRate, q1.cycleDays],
+    // aperta2 è stata creata dopo il trimestre; cicli di 30 e 50 giorni
+    [4, 1, 1000, 1, 2000, 1, 5000, 50, 40],
+  )
+})
+
+test('i filtri per fase, stato e intervallo valgono per ogni indicatore', () => {
+  const data = smallData()
+  const open = metricsOf(data, { ...noFilters, status: 'aperte' })
+  assert.deepEqual([open.created, open.open, open.won, open.lost, open.successRate], [2, 2, 0, 0, null])
+  const won = metricsOf(data, { ...noFilters, status: 'vinte' })
+  assert.deepEqual([won.open, won.won, won.lost, won.successRate], [0, 2, 0, null])
+  const stage = metricsOf(data, { ...noFilters, stage: 'qualificazione' })
+  assert.deepEqual([stage.open, stage.openValue, stage.weightedValue], [1, 4000, 1000])
+  const range = metricsOf(data, during('intervallo', '2025-01-31/2025-02-20'))
+  assert.deepEqual([range.won, range.lost, range.created], [1, 1, 0])
+  // Estremi invertiti o mancanti
+  assert.equal(metricsOf(data, during('intervallo', '2025-02-20/2025-01-31')).won, 1)
+  assert.equal(metricsOf(data, during('intervallo', '2025-02-01/')).won, 1)
+  assert.equal(metricsOf(data, during('intervallo', '/')).won, 2)
+})
+
+test("due trattative dello stesso contatto con commerciali diversi", () => {
+  let data = createDemoData()
+  data = store.saveContact(data, { ...contactOf(data, 'c1'), id: 'nuovo', name: 'Nuovo', status: 'lead', ownerId: 's1' })
+  const base = { ...get(data, 'd1'), contactId: 'nuovo', stageHistory: [], createdOn: dateFromToday(0), closedOn: null }
+  data = store.saveOpportunity(data, { ...base, id: 'o1', value: 1000, ownerInherited: true }, null)
+  data = store.saveOpportunity(data, { ...base, id: 'o2', value: 2000, ownerInherited: false, ownerId: 's3' }, null)
+  assert.deepEqual([get(data, 'o1').ownerId, get(data, 'o2').ownerId], ['s1', 's3'])
+  data = store.changeStage(data, 'o1', 'vinto')
+  data = store.changeStage(data, 'o2', 'perso', { lossReason: 'Prezzo troppo alto' })
+  assert.equal(contactOf(data, 'nuovo').status, 'lead')
+  assert.equal(get(data, 'o2').lossReason, 'Prezzo troppo alto')
+  // Riaprendola il motivo non vale più.
+  data = store.changeStage(data, 'o2', 'negoziazione')
+  assert.deepEqual([get(data, 'o2').lossReason, get(data, 'o2').closedOn], ['', null])
+})
+
+test('una trattativa senza un contatto esistente non si salva e quelle orfane si recuperano', () => {
+  const data = createDemoData()
+  assert.equal(store.saveOpportunity(data, { ...get(data, 'd1'), id: 'x', contactId: 'manca' }, null), data)
+
+  const broken = { ...data, contacts: data.contacts.filter((item) => item.id !== 'c1') }
+  const storage = fakeStorage({ [V2_KEY]: JSON.stringify(broken) })
+  const fixed = loadData(storage)
+  assert.equal(fixed.opportunities.length, data.opportunities.length)
+  for (const item of fixed.opportunities) {
+    assert.ok(fixed.contacts.some((contact) => contact.id === item.contactId))
+    assert.ok(fixed.salespeople.some((owner) => owner.id === item.ownerId))
+  }
+  assert.equal(contactOf(fixed, 'c1').company, 'Officine Valdarno')
+})
+
+test('lo storico registra le fasi e corregge i ripensamenti dello stesso giorno', () => {
+  const today = dateFromToday(0)
+  let data = createDemoData()
+  const path = () => get(data, 'd3').stageHistory.map((entry) => entry.stage)
+  data = store.changeStage(data, 'd3', 'appuntamento')
+  assert.deepEqual(path(), ['nuovo-lead', 'qualificazione', 'appuntamento'])
+  assert.equal(get(data, 'd3').stageHistory.at(-1)?.from, today)
+  data = store.changeStage(data, 'd3', 'negoziazione')
+  assert.deepEqual(path(), ['nuovo-lead', 'qualificazione', 'negoziazione'])
+  data = store.changeStage(data, 'd3', 'qualificazione')
+  assert.deepEqual(get(data, 'd3').stageHistory, get(createDemoData(), 'd3').stageHistory)
+
+  // Correggere la creazione o la chiusura aggiorna il percorso.
+  data = store.saveOpportunity(data, { ...get(data, 'd3'), createdOn: dateFromToday(-50) }, null)
+  assert.equal(get(data, 'd3').stageHistory[0].from, dateFromToday(-50))
+  data = store.changeStage(data, 'd3', 'vinto', { closedOn: dateFromToday(-2) })
+  assert.equal(get(data, 'd3').stageHistory.at(-1)?.from, dateFromToday(-2))
+})
+
+test('giorni medi per fase: passaggi conclusi e fase attuale', () => {
+  const history = (...entries: [Opportunity['stage'], number][]) =>
+    entries.map(([stage, day]) => ({ stage, from: dateFromToday(day) }))
+  const [a, b] = createDemoData().opportunities
+  const report = stageReport([
+    { ...a, stage: 'vinto', value: 1, stageHistory: history(['qualificazione', -30], ['vinto', -20]) },
+    { ...b, stage: 'qualificazione', value: 500, stageHistory: history(['nuovo-lead', -26], ['qualificazione', -20]) },
+  ])
+  const row = (id: string) => report.find((item) => item.id === id)
+  // 10 giorni conclusi e 20 in corso
+  assert.deepEqual([row('qualificazione')?.averageDays, row('qualificazione')?.count, row('qualificazione')?.value], [15, 1, 500])
+  assert.equal(row('nuovo-lead')?.averageDays, 6)
+  assert.equal(row('contratto')?.averageDays, null)
+  assert.ok(!report.some((item) => item.id === 'vinto' || item.id === 'perso'))
+})
+
+test('le trattative ferme rispettano la soglia e un nuovo movimento le toglie', () => {
+  let data = createDemoData()
+  const find = (inactivityDays: number, stageDays = 30) =>
+    bottlenecks(data, data.opportunities.filter(isOpen), { inactivityDays, stageDays })
+  const ids = (rows: { deal: Opportunity }[]) => rows.map((row) => row.deal.id)
+  assert.deepEqual(ids(find(14).inactive), ['d4', 'd15', 'd2', 'd6'])
+  assert.deepEqual(ids(find(18).inactive), ['d4', 'd15'])
+  assert.deepEqual(ids(find(17).inactive), ['d4', 'd15', 'd2', 'd6'])
+  assert.deepEqual(ids(find(14).longInStage), ['d4', 'd15', 'd6'])
+  assert.deepEqual(ids(find(14).late), ['d15', 'd4'])
+  assert.deepEqual(find(14).owners.map((item) => [item.ownerId, item.count, item.oldest.deal.id]), [['s2', 3, 'd4'], ['s1', 1, 'd2']])
+
+  // Completare oggi un'attività prevista da tempo conta come movimento di oggi.
+  data = store.saveActivity(data, { id: 'z', contactId: 'c4', opportunityId: 'd4', type: 'attivita', title: 'T', date: dateFromToday(-40), status: 'pianificata' })
+  assert.equal(idleDays(data, get(data, 'd4')), 34)
+  data = store.saveActivity(data, { ...data.activities.at(-1) as Activity, status: 'completata' })
+  assert.equal(idleDays(data, get(data, 'd4')), 0)
+  assert.deepEqual(ids(find(14).inactive), ['d15', 'd2', 'd6'])
+  assert.ok(ids(find(14).longInStage).includes('d4'))
+})
+
+test("l'andamento delle vendite somma al valore vinto", () => {
+  const data = smallData()
+  for (const filters of [noFilters, during('anno', '2025'), during('trimestre', '2025-T1'), during('mese', '2025-01')]) {
+    const { won } = selectDeals(data, filters)
+    const trend = salesTrend(won, filters.period)
+    assert.equal(trend.reduce((sum, item) => sum + item.value, 0), totalValue(won))
+  }
+  const year = during('anno', '2025')
+  assert.equal(salesTrend(selectDeals(data, year).won, year.period).length, 12)
+  const month = during('mese', '2025-01')
+  assert.equal(salesTrend(selectDeals(data, month).won, month.period).length, 31)
+})
+
+test('i dati dimostrativi vecchi si completano senza toccare le modifiche', () => {
+  const { contacts, opportunities, salespeople } = createDemoData()
+  const old = {
+    salespeople,
+    contacts: contacts.slice(0, 8).map((item) => ({ ...item, ownerId: null, phone: item.id === 'c2' ? '123' : '' })),
+    // d3 eliminata, d1 con altro valore, d2 spostata di fase
+    opportunities: opportunities.slice(0, 8).filter((item) => item.id !== 'd3').map(({ id, title, contactId, company, value, stage, probability, expectedClose, closedOn }) => ({
+      id, title, contactId, company, product: '', notes: '', probability, expectedClose, closedOn,
+      value: id === 'd1' ? 99 : value, stage: id === 'd2' ? 'contratto' : stage, ownerId: null, ownerInherited: true,
+    })),
+    activities: [],
+    drafts: [],
+  }
+  const raw = JSON.stringify(old)
+  const storage = fakeStorage({ [V2_KEY]: raw })
+  const data = loadData(storage)
+  assert.equal(storage.getItem(BEFORE_HISTORY_KEY), raw)
+  assert.equal(contactOf(data, 'c2').phone, '123')
+  assert.equal(contactOf(data, 'c6').ownerId, null)
+  assert.equal(get(data, 'd1').value, 99)
+  assert.equal(get(data, 'd2').stage, 'contratto')
+  assert.deepEqual(get(data, 'd2').stageHistory, [])
+  assert.equal(get(data, 'd3'), undefined)
+  assert.equal(data.opportunities.length, 22)
+  assert.ok(data.opportunities.every((item) => item.ownerId !== null))
+  assert.deepEqual(loadData(storage), data)
+
+  // Dati non dimostrativi: nessuna aggiunta.
+  const own = { ...old, contacts: old.contacts.map((item) => ({ ...item, name: `Altro ${item.name}` })) }
+  const other = loadData(fakeStorage({ [V2_KEY]: JSON.stringify(own) }))
+  assert.deepEqual([other.contacts.length, other.opportunities.length], [8, 7])
+  assert.equal(get(other, 'd1').createdOn, null)
+})
