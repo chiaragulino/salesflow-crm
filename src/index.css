@@ -1,9 +1,10 @@
 /*
  * Sistema visivo condiviso.
- * Testi: 24 titolo di pagina, 16 sezione, 14 contenuto, 13 dettagli, 12 minimo.
+ * Testi: 28 titolo di pagina, 20 finestra, 19 sezione, 16 testo e sottotitoli,
+ * 15 tabelle, schede e comandi, 14 dettagli, 13 minimo. Solo con --size-*.
  * Spazi: 4, 8, 12, 16, 24, 32.
  * Angoli: 12 riquadri, 8 comandi e schede, 6 etichette.
- * Comandi: alti 36, oppure 32 nelle righe di tabelle ed elenchi.
+ * Comandi: alti 38, oppure 32 nelle righe di tabelle ed elenchi.
  * Pagina: titolo, descrizione, indicatori se servono, filtri, contenuto.
  * Colori: il viola solo per azione principale, voce attiva e grafici; ambra per
  * ciò che richiede attenzione; rosso per errori ed eliminazioni.
@@ -31,7 +32,16 @@
   --shadow: 0 1px 2px rgb(30 22 51 / 0.05);
   --shadow-over: 0 12px 40px rgb(30 22 51 / 0.22);
 
-  font: 14px/1.5 system-ui, 'Segoe UI', Roboto, sans-serif;
+  --size-page: 28px;
+  --size-dialog: 20px;
+  --size-section: 19px;
+  --size-text: 16px;
+  --size-detail: 15px;
+  --size-small: 14px;
+  --size-tiny: 13px;
+  --size-figure: 26px;
+
+  font: 16px/1.55 system-ui, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light dark;
   color: var(--text);
   background: var(--page);
@@ -75,7 +85,7 @@ body {
 
 .layout {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100svh;
 }
 
@@ -97,7 +107,7 @@ body {
   margin-bottom: 4px;
   padding: 0 12px 16px;
   border-bottom: 1px solid var(--nav-line);
-  font-size: 17px;
+  font-size: var(--size-section);
   font-weight: 650;
   color: #ffffff;
 }
@@ -125,7 +135,7 @@ nav {
   border-radius: 10px;
   background: var(--nav-active);
   color: #ffffff;
-  font-size: 12px;
+  font-size: var(--size-tiny);
   font-variant-numeric: tabular-nums;
 }
 
@@ -151,6 +161,7 @@ nav a[aria-current='page'] .nav-count {
 }
 
 .tabs a {
+  font-size: var(--size-detail);
   padding: 8px 0;
   border-bottom: 2px solid transparent;
   color: var(--text);
@@ -180,7 +191,7 @@ nav a[aria-current='page'] .nav-count {
 
 .settings legend {
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .settings-head {
@@ -245,6 +256,7 @@ nav a[aria-current='page'] .nav-count {
 }
 
 .segmented a {
+  font-size: var(--size-detail);
   display: flex;
   align-items: center;
   padding: 0 14px;
@@ -290,7 +302,7 @@ nav a[aria-current='page'] .nav-count {
 }
 
 .calendar-nav p {
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .calendar {
@@ -311,7 +323,7 @@ nav a[aria-current='page'] .nav-count {
 
 .calendar-week span {
   padding: 6px 8px;
-  font-size: 13px;
+  font-size: var(--size-small);
   font-weight: 600;
 }
 
@@ -319,7 +331,7 @@ nav a[aria-current='page'] .nav-count {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-height: 112px;
+  min-height: 120px;
   padding: 4px;
   border-top: 1px solid var(--border);
 }
@@ -347,7 +359,7 @@ nav a[aria-current='page'] .nav-count {
   place-items: center;
   min-width: 24px;
   height: 24px;
-  font-size: 13px;
+  font-size: var(--size-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -377,7 +389,7 @@ nav a[aria-current='page'] .nav-count {
   border-radius: 6px;
   background: var(--bg);
   color: var(--text-strong);
-  font-size: 13px;
+  font-size: var(--size-small);
   font-weight: 500;
   line-height: 1.35;
   cursor: pointer;
@@ -400,7 +412,7 @@ nav a[aria-current='page'] .nav-count {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
   overflow-wrap: anywhere;
 }
 
@@ -410,7 +422,7 @@ nav a[aria-current='page'] .nav-count {
   align-items: center;
   gap: 6px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--size-tiny);
   font-weight: 400;
 }
 
@@ -468,19 +480,20 @@ nav a[aria-current='page'] .nav-count {
   padding: 12px;
   border-radius: 8px;
   background: var(--surface);
-  font-size: 13px;
+  font-size: var(--size-small);
   white-space: pre-line;
 }
 
 .nav-title {
   padding: 18px 12px 6px;
-  font-size: 12px;
+  font-size: var(--size-tiny);
   font-weight: 600;
   color: var(--nav-title);
 }
 
 nav a {
   display: flex;
+  font-size: var(--size-detail);
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
@@ -526,7 +539,7 @@ main {
 
 h1 {
   margin: 0 0 4px;
-  font-size: 24px;
+  font-size: var(--size-page);
   line-height: 1.25;
   color: var(--text-strong);
 }
@@ -543,15 +556,19 @@ h3 {
 }
 
 h2 {
-  font-size: 16px;
+  font-size: var(--size-section);
 }
 
 h3 {
-  font-size: 14px;
+  font-size: var(--size-text);
 }
 
 strong {
   color: var(--text-strong);
+}
+
+small {
+  font-size: var(--size-tiny);
 }
 
 button,
@@ -559,7 +576,8 @@ input,
 select,
 textarea {
   font: inherit;
-  min-height: 36px;
+  font-size: var(--size-detail);
+  min-height: 38px;
   padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -582,7 +600,7 @@ button:hover {
 :is(.row-actions, .detail li .item-actions) button:not(.link) {
   min-height: 32px;
   padding: 4px 10px;
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 button:disabled {
@@ -626,6 +644,7 @@ button.danger:hover {
 }
 
 button.link {
+  font-size: inherit;
   min-height: 0;
   padding: 0;
   border: 0;
@@ -658,6 +677,10 @@ td div button.link {
 
 .page-head > div:first-child {
   max-width: 920px;
+}
+
+.page-head p {
+  font-size: var(--size-detail);
 }
 
 .page-head p::first-letter {
@@ -714,7 +737,7 @@ main > .panels > * {
 }
 
 .list td > div {
-  font-size: 13px;
+  font-size: var(--size-small);
   line-height: 1.45;
   color: var(--muted);
 }
@@ -722,7 +745,7 @@ main > .panels > * {
 .count {
   margin-left: auto;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--size-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -737,7 +760,7 @@ main > .panels > * {
   min-height: 32px;
   padding: 4px 12px;
   border-radius: 16px;
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .chips button span {
@@ -761,7 +784,7 @@ main > .panels > * {
   border-radius: 6px;
   background: var(--warning-bg);
   color: var(--warning);
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .link + .badge {
@@ -800,6 +823,7 @@ main > .panels > * {
 }
 
 .notice {
+  font-size: var(--size-detail);
   margin-bottom: 16px;
   padding: 12px 16px;
   border: 1px solid var(--border);
@@ -816,20 +840,21 @@ main > .panels > * {
 
 table {
   width: 100%;
+  font-size: var(--size-detail);
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
 
 th,
 td {
-  padding: 11px 12px 11px 0;
+  padding: 12px 12px 12px 0;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
 }
 
 th {
-  font-size: 13px;
+  font-size: var(--size-small);
   font-weight: 600;
   color: var(--muted);
 }
@@ -888,7 +913,7 @@ th.row-end {
 }
 
 .level {
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .level.alta {
@@ -944,7 +969,7 @@ th.row-end {
 
 .column .amount {
   color: var(--text-strong);
-  font-size: 13px;
+  font-size: var(--size-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -953,14 +978,14 @@ th.row-end {
   padding: 0 8px;
   border-radius: 10px;
   background: var(--bg);
-  font-size: 12px;
+  font-size: var(--size-tiny);
   line-height: 20px;
 }
 
 .column .none {
   padding: 8px 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .deals {
@@ -979,7 +1004,7 @@ th.row-end {
   border-radius: 8px;
   background: var(--bg);
   box-shadow: var(--shadow);
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .deal[draggable='true'] {
@@ -991,7 +1016,7 @@ th.row-end {
 }
 
 .deal .link {
-  font-size: 14px;
+  font-size: var(--size-detail);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -1010,7 +1035,7 @@ th.row-end {
 }
 
 .deal-value strong {
-  font-size: 15px;
+  font-size: var(--size-text);
 }
 
 /* Il comando resta in fondo anche se le schede vicine sono più alte. */
@@ -1019,7 +1044,7 @@ th.row-end {
   min-height: 32px;
   margin-top: auto;
   padding: 4px 8px;
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .deal p:last-of-type {
@@ -1036,7 +1061,7 @@ dialog {
   background: var(--bg);
   box-shadow: var(--shadow-over);
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--size-detail);
 }
 
 dialog[open] {
@@ -1058,7 +1083,7 @@ dialog::backdrop {
 }
 
 .dialog-head h2 {
-  font-size: 18px;
+  font-size: var(--size-dialog);
   overflow-wrap: anywhere;
 }
 
@@ -1072,7 +1097,7 @@ dialog::backdrop {
   padding: 0;
   border-color: transparent;
   background: none;
-  font-size: 22px;
+  font-size: 24px;
   line-height: 1;
 }
 
@@ -1140,13 +1165,13 @@ dialog.sheet {
 
 .facts dt {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .facts dd {
   margin: 0;
   color: var(--text-strong);
-  font-size: 15px;
+  font-size: var(--size-text);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -1160,7 +1185,7 @@ dialog.sheet {
 .fields label {
   display: grid;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .fields input,
@@ -1168,7 +1193,7 @@ dialog.sheet {
 .fields textarea {
   width: 100%;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--size-detail);
 }
 
 .score li {
@@ -1212,26 +1237,26 @@ dialog.sheet {
 }
 
 .stats dt {
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .stats dd {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--size-figure);
   font-weight: 650;
   line-height: 1.35;
   color: var(--text-strong);
 }
 
 .stats .note {
-  font-size: 13px;
+  font-size: var(--size-small);
   font-weight: 400;
   color: var(--muted);
 }
 
 .section-title {
   margin: 24px 0 12px;
-  font-size: 16px;
+  font-size: var(--size-section);
 }
 
 /* Cinque per riga: i dieci indicatori del Report riempiono due righe. */
@@ -1264,7 +1289,13 @@ tr.current td {
 
 /* Nel Weekly Dialer la lista ha cinque colonne: le serve più spazio. */
 .today.calls {
-  grid-template-columns: minmax(0, 5fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+}
+
+@media (min-width: 721px) {
+  .calls td:first-child {
+    min-width: 150px;
+  }
 }
 
 .calls .row-actions {
@@ -1305,7 +1336,7 @@ tr.current td {
 
 .agenda-group > p {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .agenda-group + .agenda-group {
@@ -1315,6 +1346,7 @@ tr.current td {
 }
 
 .agenda {
+  font-size: var(--size-detail);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1333,7 +1365,7 @@ tr.current td {
 }
 
 .agenda :is(p, span) {
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .agenda li p:not(.late) {
@@ -1367,7 +1399,7 @@ button.quiet {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: var(--size-small);
   line-height: 1.5;
 }
 
@@ -1397,7 +1429,7 @@ main > .panels {
 
 .panels h2 {
   margin-bottom: 16px;
-  font-size: 16px;
+  font-size: var(--size-section);
 }
 
 .panels ul {
@@ -1411,7 +1443,7 @@ main > .panels {
 }
 
 .tasks h3 {
-  font-size: 13px;
+  font-size: var(--size-small);
   color: var(--text);
 }
 
@@ -1421,13 +1453,13 @@ main > .panels {
 }
 
 .tasks li p {
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .suggestions li {
   padding: 12px;
   border-bottom: 1px solid var(--border);
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .suggestions li.selected {
@@ -1436,7 +1468,7 @@ main > .panels {
 }
 
 .suggestions h3 {
-  font-size: 14px;
+  font-size: var(--size-text);
 }
 
 .suggestions button {
@@ -1446,7 +1478,7 @@ main > .panels {
 .draft {
   display: grid;
   gap: 14px;
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .draft h2 {
@@ -1461,7 +1493,7 @@ main > .panels {
 
 .draft :is(input, select, textarea) {
   width: 100%;
-  font-size: 14px;
+  font-size: var(--size-detail);
 }
 
 .draft textarea {
@@ -1477,14 +1509,14 @@ main > .panels {
 }
 
 .fields p {
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .detail {
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid var(--border);
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .sheet .detail {
@@ -1497,13 +1529,13 @@ main > .panels {
 
 .detail h3 {
   margin-bottom: 8px;
-  font-size: 15px;
+  font-size: var(--size-text);
 }
 
 .detail h4 {
   margin: 16px 0 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .detail ul {
@@ -1602,11 +1634,11 @@ main > .panels {
 
 .call h2 {
   margin-bottom: 4px;
-  font-size: 16px;
+  font-size: var(--size-section);
 }
 
 .call h3 {
-  font-size: 14px;
+  font-size: var(--size-text);
   outline: none;
 }
 
@@ -1629,7 +1661,8 @@ main > .panels {
 a.button {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 38px;
+  font-size: var(--size-detail);
   padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1651,18 +1684,18 @@ a.button:hover {
 }
 
 .team > h2 {
-  font-size: 16px;
+  font-size: var(--size-section);
 }
 
 .team h3 {
   margin-bottom: 16px;
-  font-size: 14px;
+  font-size: var(--size-text);
   outline: none;
 }
 
 .team h4 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .team .panels {
@@ -1678,7 +1711,7 @@ a.button:hover {
 }
 
 .columns-chart > p {
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .plot {
@@ -1714,7 +1747,7 @@ a.button:hover {
 .slot small {
   display: block;
   min-height: 18px;
-  font-size: 12px;
+  font-size: var(--size-tiny);
   line-height: 1.4;
   white-space: pre;
 }
@@ -1739,7 +1772,7 @@ a.button:hover {
 
 .hint {
   margin-top: 12px;
-  font-size: 13px;
+  font-size: var(--size-small);
 }
 
 .hint summary {
@@ -1780,6 +1813,23 @@ a.button:hover {
 
   .today {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Giorni stretti: meno margini e titoli interi. */
+  .calendar li {
+    padding: 2px;
+  }
+
+  .calendar .post {
+    padding-inline: 4px;
+  }
+
+  .calendar .post-title {
+    -webkit-line-clamp: none;
+  }
+
+  .calendar .post-status {
+    font-size: 12px;
   }
 
   .report-team small {
@@ -1855,7 +1905,7 @@ a.button:hover {
   .report-team td[data-label]::before {
     display: block;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--size-tiny);
     font-weight: 400;
     content: attr(data-label);
   }
@@ -1892,12 +1942,16 @@ a.button:hover {
     background: none;
   }
 
+  .calendar .post-status {
+    font-size: var(--size-tiny);
+  }
+
   .day-name {
     position: static;
     width: auto;
     height: auto;
     clip-path: none;
-    font-size: 13px;
+    font-size: var(--size-detail);
     font-weight: 600;
   }
 
@@ -1974,7 +2028,7 @@ a.button:hover {
   }
 
   .stats dd {
-    font-size: 20px;
+    font-size: 22px;
   }
 
   .card.list > table {
@@ -2020,8 +2074,9 @@ a.button:hover {
     padding: 16px;
   }
 
+  /* Sei colonne su un telefono: qui servono testi più piccoli. */
   .table-scroll td {
-    font-size: 13px;
+    font-size: var(--size-tiny);
   }
 
   .table-scroll thead th {
@@ -2069,6 +2124,6 @@ a.button:hover {
   :is(.fields, .draft) :is(input, select, textarea) {
     min-height: 40px;
     /* Sotto i 16px alcuni telefoni ingrandiscono la pagina quando si scrive. */
-    font-size: 16px;
+    font-size: 1rem;
   }
 }
