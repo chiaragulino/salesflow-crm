@@ -17,7 +17,8 @@
   --on-accent: #ffffff;
   --danger: #b3261e;
   --danger-bg: #fcebe9;
-  --warning: #855000;
+  --warning: #7d4a00;
+  --warning-bg: #fcf1dc;
   --nav: #10292f;
   --nav-text: #bccdd0;
   --nav-title: #8fa8ac;
@@ -43,6 +44,7 @@
     --danger: #ff9c93;
     --danger-bg: #3a1d1b;
     --warning: #f0b860;
+    --warning-bg: #3a2d14;
     --nav: #0a1b20;
     --nav-active: #1c3a41;
   }
@@ -292,11 +294,100 @@ main > .panels > * {
   padding-block: 4px;
 }
 
-.table-card tbody tr:last-child td {
+.list {
+  padding-bottom: 4px;
+}
+
+.list .filters {
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.list td {
+  padding-block: 7px;
+}
+
+.list td > div {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.count {
+  margin-left: auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.chips button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 16px;
+  font-size: 13px;
+}
+
+.chips button span {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.chips button[aria-pressed='true'],
+.chips button[aria-pressed='true'] span {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Solo per le eccezioni: uno stato normale resta testo. */
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 13px;
+}
+
+.link + .badge {
+  margin-left: 8px;
+}
+
+.empty-list {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 32px 16px;
+  text-align: center;
+}
+
+/* Riassume nella prima colonna ciò che non ha spazio per una colonna propria. */
+.compact-info {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .roomy-only {
+    display: none;
+  }
+
+  td:has(~ .roomy-only) .compact-info {
+    display: block;
+  }
+}
+
+:is(.table-card, .list) tbody tr:last-child td {
   border-bottom: 0;
 }
 
-.table-card tbody tr:hover {
+:is(.table-card, .list) tbody tr:hover {
   background: color-mix(in srgb, var(--surface) 45%, transparent);
 }
 
@@ -924,6 +1015,10 @@ a.button:hover {
 
   .wide-only {
     display: none;
+  }
+
+  .compact-info {
+    display: block;
   }
 
   main {

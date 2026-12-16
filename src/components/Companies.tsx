@@ -5,6 +5,7 @@ import { ALL_OWNERS, matchesOwner } from '../crm/owners.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { ArchiveFilter } from './Archive.tsx'
 import { CompanyDialog } from './CompanyDialog.tsx'
+import { EmptyList } from './EmptyList.tsx'
 import { UndoMerge } from './MergeCompany.tsx'
 import { OwnerFilter } from './OwnerOptions.tsx'
 import { PageHead } from './PageHead.tsx'
@@ -16,6 +17,8 @@ export function Companies({ crm }: { crm: Crm }) {
   // Id dell'azienda aperta, oppure 'new'
   const [editing, setEditing] = useState<string | null>(null)
 
+  const active = crm.companies.filter((item) => item.archivedOn === null)
+  const unassigned = active.filter((item) => item.ownerId === null).length
   const search = query.trim().toLowerCase()
   const rows = crm.companies
     .filter(
@@ -40,7 +43,10 @@ export function Companies({ crm }: { crm: Crm }) {
 
   return (
     <>
-      <PageHead title="Aziende">
+      <PageHead
+        title="Aziende"
+        subtitle={`Attive ${active.length}${unassigned > 0 ? `, senza commerciale ${unassigned}` : ''}. In ordine alfabetico.`}
+      >
         <button className="primary" onClick={() => setEditing('new')}>
           Nuova azienda
         </button>
@@ -48,39 +54,50 @@ export function Companies({ crm }: { crm: Crm }) {
 
       <UndoMerge crm={crm} />
 
-      <div className="filters">
-        <input
-          type="search"
-          aria-label="Cerca aziende"
-          placeholder="Cerca nome, settore o sede"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <OwnerFilter
-          salespeople={crm.salespeople}
-          value={owner}
-          onChange={setOwner}
-        />
-        <ArchiveFilter
-          label="Aziende attive o archiviate"
-          options={['Attive', 'Archiviate']}
-          value={archived}
-          onChange={setArchived}
-        />
-      </div>
+      <div className="card list">
+        <div className="filters">
+          <input
+            type="search"
+            aria-label="Cerca aziende"
+            placeholder="Cerca nome, settore o sede"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <OwnerFilter
+            salespeople={crm.salespeople}
+            value={owner}
+            onChange={setOwner}
+          />
+          <ArchiveFilter
+            label="Aziende attive o archiviate"
+            options={['Attive', 'Archiviate']}
+            value={archived}
+            onChange={setArchived}
+          />
+          <span className="count" role="status">
+            {rows.length} di {crm.companies.length}
+          </span>
+        </div>
 
-      {rows.length === 0 ? (
-        <p className="empty">
-          {crm.companies.length === 0
-            ? 'Non ci sono aziende. Aggiungi la prima.'
-            : 'Nessuna azienda corrisponde a ricerca e filtri.'}
-        </p>
-      ) : (
-        <div className="card table-card">
+        {rows.length === 0 ? (
+          <EmptyList
+            isEmpty={crm.companies.length === 0}
+            emptyText="Non ci sono aziende. Aggiungi la prima."
+            filteredText="Nessuna azienda corrisponde a ricerca e filtri."
+            onReset={() => {
+              setQuery('')
+              setOwner(ALL_OWNERS)
+              setArchived(false)
+            }}
+          />
+        ) : (
           <table>
             <thead>
               <tr>
                 <th>Azienda</th>
+                <th className="roomy-only">Settore</th>
+                <th className="roomy-only">Dimensione</th>
+                <th className="roomy-only">Sede</th>
                 <th>Commerciale</th>
                 <th className="wide-only number">Contatti</th>
                 <th className="number">Trattative aperte</th>
@@ -94,25 +111,40 @@ export function Companies({ crm }: { crm: Crm }) {
                     <button className="link" onClick={() => setEditing(company.id)}>
                       {company.name}
                     </button>
-                    <div>
-                      {[company.industry, company.location].filter(Boolean).join(', ')}
+                    {similar && <span className="badge">Possibile doppione</span>}
+                    <div className="compact-info">
+                      {[
+                        company.industry,
+                        company.size && `${company.size} dipendenti`,
+                        company.location,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                     </div>
-                    {similar && <div className="late">Possibile doppione</div>}
                   </td>
-                  <td>{ownerName(crm.salespeople, company.ownerId)}</td>
+                  <td className="roomy-only">{company.industry || 'n.d.'}</td>
+                  <td className="roomy-only">{company.size || 'n.d.'}</td>
+                  <td className="roomy-only">{company.location || 'n.d.'}</td>
+                  <td>
+                    <span className={company.ownerId === null ? 'badge' : undefined}>
+                      {ownerName(crm.salespeople, company.ownerId)}
+                    </span>
+                  </td>
                   <td className="wide-only number">{contacts}</td>
                   <td className="number">
                     {open.length > 0
                       ? `${formatEuro(totalValue(open))} (${open.length})`
                       : 'Nessuna'}
                   </td>
-                  <td className="wide-only number">{formatEuro(totalValue(won))}</td>
+                  <td className="wide-only number">
+                    <strong>{formatEuro(totalValue(won))}</strong>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      )}
+        )}
+      </div>
 
       {editing && (
         <CompanyDialog

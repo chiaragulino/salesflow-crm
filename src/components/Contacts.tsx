@@ -7,7 +7,7 @@ import {
   ownerName,
   totalValue,
 } from '../crm/model.ts'
-import type { ContactStatus } from '../crm/model.ts'
+import type { ContactStatus, Opportunity } from '../crm/model.ts'
 import { companyName } from '../crm/companies.ts'
 import { ALL_OWNERS, matchesOwner } from '../crm/owners.ts'
 import { scoreContact } from '../crm/scoring.ts'
@@ -15,8 +15,16 @@ import type { Crm } from '../crm/useCrm.ts'
 import { ArchiveFilter } from './Archive.tsx'
 import { CompanyDialog } from './CompanyDialog.tsx'
 import { ContactDialog } from './ContactDialog.tsx'
+import { EmptyList } from './EmptyList.tsx'
+import { FilterChips } from './FilterChips.tsx'
 import { OwnerFilter } from './OwnerOptions.tsx'
 import { PageHead } from './PageHead.tsx'
+
+const statusLabel = (status: ContactStatus) =>
+  contactStatuses.find((item) => item.id === status)?.label
+
+const openText = (open: Opportunity[]) =>
+  open.length > 0 ? `${formatEuro(totalValue(open))} (${open.length})` : 'Nessuna'
 
 export function Contacts({ crm }: { crm: Crm }) {
   const [query, setQuery] = useState('')
@@ -27,19 +35,29 @@ export function Contacts({ crm }: { crm: Crm }) {
   const [companyId, setCompanyId] = useState<string | null>(null)
   const [archived, setArchived] = useState(false)
 
+  const active = crm.contacts.filter((item) => item.archivedOn === null)
+  const unassigned = active.filter((item) => item.ownerId === null).length
   const search = query.trim().toLowerCase()
-  const rows = crm.contacts
-    .filter(
-      (contact) =>
-        (contact.archivedOn !== null) === archived &&
-        (status === 'tutti' || contact.status === status) &&
-        matchesOwner(owner, contact.ownerId) &&
-        [
-          contact.name,
-          companyName(crm.companies, contact.companyId),
-          contact.email,
-        ].some((text) => text.toLowerCase().includes(search)),
-    )
+  // I conteggi degli stati tengono conto di tutti gli altri filtri.
+  const found = crm.contacts.filter(
+    (contact) =>
+      (contact.archivedOn !== null) === archived &&
+      matchesOwner(owner, contact.ownerId) &&
+      [
+        contact.name,
+        companyName(crm.companies, contact.companyId),
+        contact.email,
+      ].some((text) => text.toLowerCase().includes(search)),
+  )
+  const statuses = [
+    { id: 'tutti' as const, label: 'Tutti', count: found.length },
+    ...contactStatuses.map((item) => ({
+      ...item,
+      count: found.filter((contact) => contact.status === item.id).length,
+    })),
+  ]
+  const rows = found
+    .filter((contact) => status === 'tutti' || contact.status === status)
     .map((contact) => ({
       contact,
       company: companyName(crm.companies, contact.companyId),
@@ -52,58 +70,61 @@ export function Contacts({ crm }: { crm: Crm }) {
 
   return (
     <>
-      <PageHead title="Contatti">
+      <PageHead
+        title="Contatti"
+        subtitle={`Attivi ${active.length}${unassigned > 0 ? `, senza commerciale ${unassigned}` : ''}. In ordine di punteggio.`}
+      >
         <button className="primary" onClick={() => setEditing('new')}>
           Nuovo contatto
         </button>
       </PageHead>
 
-      <div className="filters">
-        <input
-          type="search"
-          aria-label="Cerca contatti"
-          placeholder="Cerca nome, azienda o email"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <select
-          aria-label="Filtra per stato"
+      <div className="card list">
+        <div className="filters">
+          <input
+            type="search"
+            aria-label="Cerca contatti"
+            placeholder="Cerca nome, azienda o email"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <OwnerFilter
+            salespeople={crm.salespeople}
+            value={owner}
+            onChange={setOwner}
+          />
+          <ArchiveFilter
+            label="Contatti attivi o archiviati"
+            options={['Attivi', 'Archiviati']}
+            value={archived}
+            onChange={setArchived}
+          />
+        </div>
+        <FilterChips
+          label="Filtra per stato"
+          options={statuses}
           value={status}
-          onChange={(event) => setStatus(event.target.value as typeof status)}
-        >
-          <option value="tutti">Tutti gli stati</option>
-          {contactStatuses.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-        <OwnerFilter
-          salespeople={crm.salespeople}
-          value={owner}
-          onChange={setOwner}
+          onChange={setStatus}
         />
-        <ArchiveFilter
-          label="Contatti attivi o archiviati"
-          options={['Attivi', 'Archiviati']}
-          value={archived}
-          onChange={setArchived}
-        />
-      </div>
 
-      {rows.length === 0 ? (
-        <p className="empty">
-          {crm.contacts.length === 0
-            ? 'Non ci sono contatti. Aggiungi il primo.'
-            : 'Nessun contatto corrisponde a ricerca e filtri.'}
-        </p>
-      ) : (
-        <div className="card table-card">
+        {rows.length === 0 ? (
+          <EmptyList
+            isEmpty={crm.contacts.length === 0}
+            emptyText="Non ci sono contatti. Aggiungi il primo."
+            filteredText="Nessun contatto corrisponde a ricerca e filtri."
+            onReset={() => {
+              setQuery('')
+              setStatus('tutti')
+              setOwner(ALL_OWNERS)
+              setArchived(false)
+            }}
+          />
+        ) : (
           <table>
             <thead>
               <tr>
                 <th>Contatto</th>
-                <th>Stato</th>
+                <th className="wide-only">Stato</th>
                 <th>Commerciale</th>
                 <th className="wide-only">Ultimo contatto</th>
                 <th className="wide-only number">Trattative aperte</th>
@@ -130,19 +151,22 @@ export function Contacts({ crm }: { crm: Crm }) {
                         'Nessuna azienda'
                       )}
                     </div>
+                    <div className="compact-info">
+                      <div>
+                        {statusLabel(contact.status)}, sentito il{' '}
+                        {formatDate(contact.lastContact)}
+                      </div>
+                      <div>Trattative aperte: {openText(open)}</div>
+                    </div>
                   </td>
+                  <td className="wide-only">{statusLabel(contact.status)}</td>
                   <td>
-                    {contactStatuses.find((item) => item.id === contact.status)?.label}
-                  </td>
-                  <td className={contact.ownerId === null ? 'late' : undefined}>
-                    {ownerName(crm.salespeople, contact.ownerId)}
+                    <span className={contact.ownerId === null ? 'badge' : undefined}>
+                      {ownerName(crm.salespeople, contact.ownerId)}
+                    </span>
                   </td>
                   <td className="wide-only">{formatDate(contact.lastContact)}</td>
-                  <td className="wide-only number">
-                    {open.length > 0
-                      ? `${formatEuro(totalValue(open))} (${open.length})`
-                      : 'Nessuna'}
-                  </td>
+                  <td className="wide-only number">{openText(open)}</td>
                   <td className="number">
                     <strong>
                       {score.total}/{score.max}
@@ -155,8 +179,8 @@ export function Contacts({ crm }: { crm: Crm }) {
               ))}
             </tbody>
           </table>
-        </div>
-      )}
+        )}
+      </div>
 
       {companyId && (
         <CompanyDialog
