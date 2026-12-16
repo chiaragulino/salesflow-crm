@@ -18,7 +18,7 @@ import { ALL_TIME, formatMonth, inPeriod, periodRange } from './periods.ts'
 import type { Period } from './periods.ts'
 
 /*
- * Tutti gli indicatori della Dashboard nascono da qui, dagli stessi dati della
+ * Tutti gli indicatori del Report nascono da qui, dagli stessi dati della
  * Pipeline. Le regole sono descritte nel README, sezione Performance.
  */
 
@@ -162,7 +162,7 @@ export type Thresholds = {
   stageDays: number
 }
 
-/** Valori di partenza scelti per il prototipo: si cambiano dalla Dashboard. */
+/** Valori di partenza scelti per il prototipo: si cambiano dalla pagina Oggi. */
 export const defaultThresholds: Thresholds = { inactivityDays: 14, stageDays: 30 }
 
 /**

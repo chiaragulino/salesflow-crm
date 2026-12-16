@@ -27,6 +27,7 @@ import {
 import { ALL_OWNERS, NO_OWNER } from '../src/crm/owners.ts'
 import { currentPeriod, inPeriod, periodLabel, periodRange, periodsSince, previousPeriod } from '../src/crm/periods.ts'
 import { advancedDeals, lossesByReason, reportMetrics, weeksUntil } from '../src/crm/report.ts'
+import { todayView } from '../src/crm/today.ts'
 import { scoreContact, scoreOpportunity } from '../src/crm/scoring.ts'
 import { createDemoData } from '../src/crm/seed.ts'
 import {
@@ -647,6 +648,50 @@ test('le trattative ferme rispettano la soglia e un nuovo movimento le toglie', 
   assert.equal(idleDays(data, get(data, 'd4')), 0)
   assert.deepEqual(ids(find(14).inactive), ['d15', 'd2', 'd6'])
   assert.ok(ids(find(14).longInStage).includes('d4'))
+})
+
+test('Oggi: ogni trattativa aperta compare una volta sola, con tutti i motivi', () => {
+  const data = createDemoData()
+  const view = todayView(data, ALL_OWNERS, defaultThresholds)
+  const group = (name: string) => view.attention.filter((item) => item.group === name).map((item) => item.deal.id)
+  assert.deepEqual(group('sbloccare'), ['d15', 'd4', 'd2', 'd6'])
+  assert.deepEqual(group('chiusura'), ['d17', 'd11', 'd1'])
+  assert.deepEqual(group('pianificare'), ['d3', 'd14'])
+  assert.deepEqual(view.others.map((item) => item.id), ['d10', 'd5'])
+  const all = [...view.attention.map((item) => item.deal.id), ...view.others.map((item) => item.id)]
+  assert.deepEqual(all.sort(), data.opportunities.filter(isOpen).map((item) => item.id).sort())
+
+  // Nessuna segnalazione già esistente va persa.
+  const known = bottlenecks(data, data.opportunities.filter(isOpen), defaultThresholds)
+  for (const { deal } of [...known.inactive, ...known.longInStage, ...known.late]) assert.ok(group('sbloccare').includes(deal.id))
+  const d4 = view.attention.find((item) => item.deal.id === 'd4')
+  assert.equal(d4?.reasons.length, 4)
+  assert.match(d4?.reasons.join(' ') ?? '', /superata.*34 giorni.*52 giorni.*Nessuna attività/)
+  assert.deepEqual(view.toCall.map((item) => item.id), ['c6', 'c4', 'c11'])
+})
+
+test('Oggi: attività divise per giorno, per commerciale e aggiornate quando si completano', () => {
+  let data = createDemoData()
+  const ids = (items: { id: string }[]) => items.map((item) => item.id)
+  const at = (id: string, day: number): Activity => ({ id, contactId: 'c6', opportunityId: null, type: 'attivita', title: id, date: dateFromToday(day), status: 'pianificata' })
+  for (const item of [at('oggi', 0), at('settimo', 7), at('ottavo', 8)]) data = store.saveActivity(data, item)
+  let view = todayView(data, ALL_OWNERS, defaultThresholds)
+  assert.deepEqual([ids(view.dueToday), ids(view.overdue), ids(view.upcoming), ids(view.later)], [['oggi'], ['a5'], ['a2', 'a3', 'a1', 'a4', 'settimo'], ['ottavo']])
+
+  // L'attività è del responsabile della trattativa, anche se il contatto è di un altro.
+  assert.deepEqual(ids(todayView(data, 's2', defaultThresholds).overdue), ['a5'])
+  assert.deepEqual(ids(todayView(data, 's1', defaultThresholds).overdue), [])
+  assert.deepEqual(ids(todayView(data, NO_OWNER, defaultThresholds).dueToday), ['oggi'])
+
+  const late = view.overdue[0]
+  data = store.saveActivity(data, { ...late, status: 'completata' })
+  view = todayView(data, ALL_OWNERS, defaultThresholds)
+  assert.deepEqual(ids(view.overdue), [])
+  // Senza altre attività la trattativa passa tra quelle da pianificare.
+  assert.equal(view.attention.find((item) => item.deal.id === 'd10')?.group, 'pianificare')
+  data = store.saveActivity(data, { ...late, status: 'pianificata' })
+  assert.deepEqual(ids(todayView(data, ALL_OWNERS, defaultThresholds).overdue), ['a5'])
+  assert.equal(data.activities.find((item) => item.id === 'a5')?.completedOn, undefined)
 })
 
 test("l'andamento delle vendite somma al valore vinto", () => {

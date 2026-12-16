@@ -654,6 +654,100 @@ tr.current td {
   color: var(--text-strong);
 }
 
+/* Pagina Oggi: attività a sinistra, contatti e appuntamenti a destra. */
+.today {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.today-side {
+  display: grid;
+  gap: 16px;
+}
+
+.tally {
+  margin-left: 4px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.tally.late {
+  font-weight: 600;
+  color: var(--warning);
+}
+
+h2 + .agenda-group {
+  margin-top: 12px;
+}
+
+.agenda-group + .agenda-group {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.agenda {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agenda li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.agenda li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.agenda :is(p, span) {
+  font-size: 13px;
+}
+
+.agenda li > span {
+  padding-top: 2px;
+  white-space: nowrap;
+}
+
+button.quiet {
+  font-weight: inherit;
+  color: inherit;
+}
+
+.group-row th {
+  padding-top: 16px;
+  color: var(--text-strong);
+}
+
+.list .group-row:hover {
+  background: none;
+}
+
+.reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Il primo motivo è il più urgente. */
+.reasons li:first-child {
+  color: var(--text-strong);
+}
+
+.list > .hint {
+  margin-block: 12px;
+}
+
 .panels {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
@@ -674,32 +768,6 @@ main > .panels {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.bars {
-  display: grid;
-  gap: 16px;
-}
-
-.bars li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 12px;
-}
-
-.bars small {
-  font-size: 13px;
-}
-
-.track {
-  grid-column: 1 / -1;
-  height: 12px;
-}
-
-.track > div {
-  height: 100%;
-  border-radius: 0 4px 4px 0;
-  background: var(--accent);
 }
 
 .tasks {
@@ -884,10 +952,6 @@ a.button:hover {
   overflow-wrap: anywhere;
 }
 
-.bars .muted {
-  opacity: 0.45;
-}
-
 .team {
   margin-top: 16px;
 }
@@ -1035,6 +1099,22 @@ a.button:hover {
 
   nav a {
     padding: 8px;
+  }
+
+  .today {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agenda li {
+    flex-wrap: wrap;
+  }
+
+  .agenda li > div {
+    flex-basis: 100%;
+  }
+
+  .agenda li > span {
+    flex: 1;
   }
 
   .report-stats {

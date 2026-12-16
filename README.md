@@ -73,7 +73,7 @@ elimina: resta visibile dove è già assegnato ma non si può più scegliere.
   avevano quando il contatto passa a un altro commerciale; se non ne avevano
   uno, prendono il primo assegnato al contatto.
 - I cambi vengono registrati in timeline con il nome precedente e il nuovo.
-- In Dashboard i contatti contano per il commerciale del contatto, trattative e
+- Nel Report i contatti contano per il commerciale del contatto, trattative e
   vendite per il responsabile della trattativa.
 
 ## Opportunità
@@ -108,7 +108,7 @@ da quel momento non segue più la fase, finché la trattativa non si chiude.
 Tutti i calcoli sono in `src/crm/analytics.ts` e partono dalle
 trattative. Le trattative contano per il loro responsabile, non per quello del
 contatto. I filtri (commerciale, fase, stato, periodo) valgono per tutta la
-pagina, sia in Dashboard sia nel Report settimanale.
+pagina Report settimanale.
 
 | Indicatore | Regola |
 |---|---|
@@ -129,15 +129,25 @@ domenica, e confronta il periodo con quello precedente della stessa durata. Se i
 periodo è in corso, il confronto usa solo gli stessi giorni. La pipeline aperta
 non si confronta: il suo valore nei giorni passati non viene conservato.
 
-Colli di bottiglia, con soglie modificabili nella Dashboard e salvate nella
-chiave `salesflow-soglie-inattivita`:
+## Oggi
+
+La pagina iniziale (`src/crm/today.ts`) dice cosa fare: attività di oggi, in
+ritardo e dei prossimi 7 giorni, contatti non sentiti da più di 21 giorni e
+trattative che richiedono attenzione. Ogni trattativa compare una volta sola, con
+tutti i motivi. Il commerciale scelto resta salvato in `salesflow-oggi-commerciale`.
+Gli appuntamenti con giorno e ora non esistono ancora nei dati.
+
+Le soglie si cambiano da questa pagina e stanno nella chiave
+`salesflow-soglie-inattivita`:
 
 - Senza attività recente: nessuna attività svolta, cambio di fase o creazione da
   più di 14 giorni.
 - Da troppo tempo nella stessa fase: più di 30 giorni.
 - Chiusura prevista superata: ancora aperta dopo la data prevista.
+- In chiusura: data prevista entro 14 giorni.
+- Da pianificare: nessuna attività futura registrata.
 
-### Dati precedenti
+## Dati precedenti
 
 I dati salvati prima di data di creazione e storico delle fasi si completano alla
 conversione. Se sono quelli dimostrativi vengono completati e ampliati senza cambiare ciò che è stato modificato;

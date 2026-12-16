@@ -107,7 +107,7 @@ export function OpportunityDialog({
       onDelete={opportunity && (() => crm.deleteOpportunity(opportunity.id))}
       deleteWarning={`La trattativa verrà eliminata${
         opportunity && !isOpen(opportunity)
-          ? ' e il suo valore uscirà dai risultati della Dashboard'
+          ? ' e il suo valore uscirà dai risultati del Report'
           : ''
       }. Il contatto, le attività e le bozze collegate restano.`}
       onSave={(values) =>

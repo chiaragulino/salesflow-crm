@@ -17,9 +17,9 @@ import type { ReportMetrics } from '../crm/report.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { useThresholds } from '../useThresholds.ts'
 import { Columns } from './Columns.tsx'
-import { DashboardFilters } from './DashboardFilters.tsx'
 import { OpportunityDialog } from './OpportunityDialog.tsx'
 import { PageHead } from './PageHead.tsx'
+import { ReportFilters } from './ReportFilters.tsx'
 import { ReportTeam } from './ReportTeam.tsx'
 
 const WEEKS_SHOWN = 8
@@ -77,13 +77,7 @@ export function Report({ crm }: { crm: Crm }) {
         }
       />
 
-      <DashboardFilters
-        crm={crm}
-        filters={filters}
-        onChange={setFilters}
-        label="Filtri del report"
-        withWeeks
-      />
+      <ReportFilters crm={crm} filters={filters} onChange={setFilters} />
 
       <h2 className="section-title">Nel periodo</h2>
       <dl className="stats report-stats">
