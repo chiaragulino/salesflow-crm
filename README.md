@@ -17,19 +17,20 @@ Se PowerShell blocca `npm`, usa `npm.cmd` (per esempio `npm.cmd run dev`).
 
 ## Dati
 
-I dati stanno nel `localStorage` del browser, nella chiave `salesflow-crm-v2`:
-contatti, opportunità (trattative), commerciali, attività (timeline) e bozze email. Al primo avvio i dati
-della versione precedente (`salesflow-crm-v1`) vengono convertiti; la v1 non
-viene modificata e resta come copia di sicurezza.
+I dati stanno nel `localStorage` del browser, nella chiave `salesflow-crm-v3`:
+aziende, contatti, opportunità (trattative), commerciali, attività (timeline) e
+bozze email. Al primo avvio i dati della versione precedente (`salesflow-crm-v2`,
+o `salesflow-crm-v1`) vengono convertiti; l'originale non viene modificato e
+resta come copia di sicurezza.
 
 All'apertura i dati vengono controllati (`src/crm/repair.ts`). Un campo rovinato non
 blocca l'app: i testi essenziali diventano "da completare", le date illeggibili
 restano vuote e si leggono "n.d.". L'app elenca cosa controllare e conserva
-l'originale in `salesflow-crm-v2-prima-della-riparazione`.
+l'originale in `salesflow-crm-v3-prima-della-riparazione`.
 
 Nella sezione Commerciali si possono esportare tutti i dati in un file e
 reimportarli. L'importazione sostituisce i dati attuali, chiede conferma e ne
-conserva una copia in `salesflow-crm-v2-prima-dell-importazione`, ripristinabile.
+conserva una copia in `salesflow-crm-v3-prima-dell-importazione`, ripristinabile.
 Il file non comprende le soglie e il lavoro non salvato nell'Assistente.
 
 Con l'app aperta in due schede, ogni salvataggio parte dai dati più recenti. Se
@@ -38,12 +39,35 @@ però si modifica la stessa voce in entrambe, vale l'ultimo salvataggio.
 La prossima attività di una trattativa è la prima attività da fare collegata a
 essa, non un campo a parte: così timeline, pipeline e punteggio coincidono.
 
+## Aziende
+
+Il nome dell'azienda sta in un posto solo: contatti e trattative tengono il
+collegamento. La scheda azienda riunisce contatti, trattative e attività senza
+copiarli. Un contatto può non avere un'azienda.
+
+- Nella conversione dalla v2 i nomi uguali, a meno di maiuscole e spazi, diventano
+  una sola azienda. Il responsabile è quello dei suoi contatti, se è uno solo.
+- I nomi che differiscono per accenti, punteggiatura o forma giuridica (Srl, SpA...)
+  sono segnalati come possibili doppioni e si uniscono solo con conferma. Anche
+  un'email già usata da un altro contatto viene segnalata, senza bloccare.
+- Prima di unire, la conferma elenca cosa si sposta e quali dati si scartano, e
+  permette di esportare. L'app salva una copia in
+  `salesflow-crm-v3-prima-dell-unione`; se non ci riesce non unisce. Si può
+  annullare solo l'ultima unione: tutto il CRM torna a quel momento, quindi si
+  perdono anche le modifiche successive.
+- Se un contatto cambia azienda, le trattative restano a quella di allora.
+- Un contatto con trattative o attività non si elimina, si archivia: le sue
+  vendite restano nei conteggi. Prima vanno concluse le trattative aperte e le
+  attività da fare. Riaprire una trattativa lo riporta tra gli attivi.
+- Sito e LinkedIn sono link esterni: l'app non scambia dati con quei siti.
+
 ## Commerciali
 
 L'anagrafica è nella sezione Commerciali. Un commerciale si disattiva, non si
 elimina: resta visibile dove è già assegnato ma non si può più scegliere.
 
-- Ogni contatto ha un commerciale assegnato oppure "Non assegnato".
+- Un nuovo contatto richiede un commerciale. Quelli già "Non assegnato" restano
+  tali e sono evidenziati nell'elenco finché non si completa.
 - Il responsabile di una trattativa segue il contatto finché è aperta, a meno
   che venga scelto a mano. Le trattative chiuse tengono il responsabile che
   avevano quando il contatto passa a un altro commerciale; se non ne avevano
@@ -109,9 +133,8 @@ chiave `salesflow-soglie-inattivita`:
 
 ### Dati precedenti
 
-Prima di aggiungere data di creazione e storico delle fasi, i dati vengono
-copiati in `salesflow-crm-v2-prima-dello-storico`. Se sono quelli dimostrativi
-vengono completati e ampliati senza cambiare ciò che è stato modificato;
+I dati salvati prima di data di creazione e storico delle fasi si completano alla
+conversione. Se sono quelli dimostrativi vengono completati e ampliati senza cambiare ciò che è stato modificato;
 altrimenti la data di creazione resta da indicare e lo storico parte dal primo
 cambio di fase. Una trattativa senza contatto riceve un "Contatto da completare".
 Per quelle già chiuse senza data di chiusura si usa quella prevista, o il giorno
@@ -127,7 +150,7 @@ scelta di progetto, non derivano da dati storici. Alta da 70, media da 40.
 | Ultimo contatto | entro 7 giorni 25, entro 21 giorni 12, oltre 0 |
 | Valore delle trattative aperte | da 20.000 € 25, da 5.000 € 15, sopra zero 8, nessuna 0 |
 | Avanzamento della fase | Nuovo lead 0, Qualificazione 5, Primo contatto 8, Appuntamento fissato 12, Proposta inviata 16, Demo/Offerta 18, Negoziazione 22, Contratto da firmare 25 |
-| Provenienza | Passaparola 10, Sito web o Evento 5, Contatto a freddo 0 |
+| Provenienza | Passaparola 10, Sito web, Evento, LinkedIn o Upwork 5, Contatto a freddo 0 |
 | Prossima attività | pianificata da oggi in poi 15, solo scaduta 5, nessuna 0 |
 
 Il punteggio del contatto considera tutte le sue trattative aperte; quello della

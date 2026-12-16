@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { V2_KEY } from '../crm/storage.ts'
+import { DATA_KEY } from '../crm/storage.ts'
 
 type Props = {
   title: string
@@ -37,7 +37,7 @@ export function FormDialog({
   // Salvando da un'altra scheda, i campi già aperti qui restano quelli vecchi.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === V2_KEY) setOutdated(true)
+      if (event.key === DATA_KEY) setOutdated(true)
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)

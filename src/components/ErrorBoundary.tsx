@@ -1,12 +1,12 @@
 import { Component } from 'react'
 import type { ReactNode } from 'react'
 import { dateFromToday } from '../crm/model.ts'
-import { V2_KEY } from '../crm/storage.ts'
+import { DATA_KEY } from '../crm/storage.ts'
 import { downloadText } from '../download.ts'
 
 function storedData() {
   try {
-    return localStorage.getItem(V2_KEY)
+    return localStorage.getItem(DATA_KEY)
   } catch {
     return null
   }

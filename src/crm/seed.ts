@@ -7,8 +7,10 @@ import {
   nextActivity,
   stageInfo,
 } from './model.ts'
+import { findCompany, newCompany } from './companies.ts'
 import type {
   Activity,
+  Company,
   Contact,
   CrmData,
   Opportunity,
@@ -27,22 +29,54 @@ export const demoSalespeople: Salesperson[] = [
   { id: 's3', name: 'Marta Villa', email: 'marta.villa@salesflow.example', active: true },
 ]
 
+/** Nome, settore, dipendenti e sede, nell'ordine dei contatti c1, c2... */
+const companyRows = [
+  ['Officine Valdarno', 'Meccanica', '50-249', 'Arezzo'],
+  ['Nordest Logistica', 'Logistica', '50-249', 'Padova'],
+  ['Studio Colombo Architetti', 'Architettura', '1-9', 'Milano'],
+  ['Cantine Ferri', 'Vitivinicolo', '10-49', 'Asti'],
+  ['Farmacie Santoro', 'Farmacie', '50-249', 'Napoli'],
+  ['Greco Impianti', 'Impiantistica', '10-49', 'Bari'],
+  ['Hotel Belvedere', 'Ospitalità', '10-49', 'Rimini'],
+  ['Moretti Arredi', 'Arredamento', '10-49', 'Udine'],
+  ['Tipografia Neri', 'Stampa', '1-9', 'Firenze'],
+  ['Riva Trasporti', 'Trasporti', '50-249', 'Brescia'],
+  ['Gallo Ceramiche', 'Ceramica', '50-249', 'Modena'],
+  ['Palestre Serra', 'Fitness', '10-49', 'Cagliari'],
+]
+
+function demoCompanies(contacts: Contact[]): Company[] {
+  return companyRows.map(([name, industry, size, location], index) => ({
+    ...newCompany(`az-c${index + 1}`, name),
+    industry,
+    size,
+    location,
+    ownerId: contacts[index].ownerId,
+  }))
+}
+
 function demoContacts(): Contact[] {
   const day = dateFromToday
-  return [
-    { id: 'c1', name: 'Elena Marchetti', company: 'Officine Valdarno', role: 'Responsabile acquisti', email: 'elena.marchetti@valdarno.example', phone: '', status: 'lead', source: 'Passaparola', lastContact: day(-2), ownerId: 's1' },
-    { id: 'c2', name: 'Davide Rinaldi', company: 'Nordest Logistica', role: 'Direttore operativo', email: 'd.rinaldi@nordest.example', phone: '', status: 'cliente', source: 'Evento', lastContact: day(-5), ownerId: 's1' },
-    { id: 'c3', name: 'Sara Colombo', company: 'Studio Colombo Architetti', role: 'Titolare', email: 'sara@studiocolombo.example', phone: '', status: 'lead', source: 'Sito web', lastContact: day(-12), ownerId: 's2' },
-    { id: 'c4', name: 'Marco Ferri', company: 'Cantine Ferri', role: 'Amministratore', email: 'marco@cantineferri.example', phone: '', status: 'cliente', source: 'Passaparola', lastContact: day(-34), ownerId: 's2' },
-    { id: 'c5', name: 'Giulia Santoro', company: 'Farmacie Santoro', role: 'Responsabile marketing', email: 'g.santoro@farmaciesantoro.example', phone: '', status: 'lead', source: 'Sito web', lastContact: day(-1), ownerId: 's3' },
-    { id: 'c6', name: 'Paolo Greco', company: 'Greco Impianti', role: 'Titolare', email: 'paolo@grecoimpianti.example', phone: '', status: 'lead', source: 'Contatto a freddo', lastContact: day(-41), ownerId: null },
-    { id: 'c7', name: 'Irene Fontana', company: 'Hotel Belvedere', role: 'Direttrice', email: 'irene@hotelbelvedere.example', phone: '', status: 'lead', source: 'Evento', lastContact: day(-18), ownerId: 's2' },
-    { id: 'c8', name: 'Luca Moretti', company: 'Moretti Arredi', role: 'Direttore commerciale', email: 'l.moretti@morettiarredi.example', phone: '', status: 'cliente', source: 'Sito web', lastContact: day(-9), ownerId: 's1' },
-    { id: 'c9', name: 'Chiara Neri', company: 'Tipografia Neri', role: 'Titolare', email: 'chiara@tipografianeri.example', phone: '', status: 'cliente', source: 'Passaparola', lastContact: day(-6), ownerId: 's3' },
-    { id: 'c10', name: 'Stefano Riva', company: 'Riva Trasporti', role: 'Responsabile flotta', email: 's.riva@rivatrasporti.example', phone: '', status: 'cliente', source: 'Evento', lastContact: day(-8), ownerId: 's3' },
-    { id: 'c11', name: 'Martina Gallo', company: 'Gallo Ceramiche', role: 'Direttrice vendite', email: 'm.gallo@galloceramiche.example', phone: '', status: 'prospect', source: 'Contatto a freddo', lastContact: day(-27), ownerId: 's2' },
-    { id: 'c12', name: 'Fabio Serra', company: 'Palestre Serra', role: 'Amministratore', email: 'fabio@palestreserra.example', phone: '', status: 'prospect', source: 'Sito web', lastContact: day(-4), ownerId: 's1' },
+  const rows: Omit<Contact, 'companyId' | 'linkedin' | 'archivedOn'>[] = [
+    { id: 'c1', name: 'Elena Marchetti', role: 'Responsabile acquisti', email: 'elena.marchetti@valdarno.example', phone: '', status: 'lead', source: 'Passaparola', lastContact: day(-2), ownerId: 's1' },
+    { id: 'c2', name: 'Davide Rinaldi', role: 'Direttore operativo', email: 'd.rinaldi@nordest.example', phone: '', status: 'cliente', source: 'Evento', lastContact: day(-5), ownerId: 's1' },
+    { id: 'c3', name: 'Sara Colombo', role: 'Titolare', email: 'sara@studiocolombo.example', phone: '', status: 'lead', source: 'Sito web', lastContact: day(-12), ownerId: 's2' },
+    { id: 'c4', name: 'Marco Ferri', role: 'Amministratore', email: 'marco@cantineferri.example', phone: '', status: 'cliente', source: 'Passaparola', lastContact: day(-34), ownerId: 's2' },
+    { id: 'c5', name: 'Giulia Santoro', role: 'Responsabile marketing', email: 'g.santoro@farmaciesantoro.example', phone: '', status: 'lead', source: 'Sito web', lastContact: day(-1), ownerId: 's3' },
+    { id: 'c6', name: 'Paolo Greco', role: 'Titolare', email: 'paolo@grecoimpianti.example', phone: '', status: 'lead', source: 'Contatto a freddo', lastContact: day(-41), ownerId: null },
+    { id: 'c7', name: 'Irene Fontana', role: 'Direttrice', email: 'irene@hotelbelvedere.example', phone: '', status: 'lead', source: 'Evento', lastContact: day(-18), ownerId: 's2' },
+    { id: 'c8', name: 'Luca Moretti', role: 'Direttore commerciale', email: 'l.moretti@morettiarredi.example', phone: '', status: 'cliente', source: 'Sito web', lastContact: day(-9), ownerId: 's1' },
+    { id: 'c9', name: 'Chiara Neri', role: 'Titolare', email: 'chiara@tipografianeri.example', phone: '', status: 'cliente', source: 'Passaparola', lastContact: day(-6), ownerId: 's3' },
+    { id: 'c10', name: 'Stefano Riva', role: 'Responsabile flotta', email: 's.riva@rivatrasporti.example', phone: '', status: 'cliente', source: 'Evento', lastContact: day(-8), ownerId: 's3' },
+    { id: 'c11', name: 'Martina Gallo', role: 'Direttrice vendite', email: 'm.gallo@galloceramiche.example', phone: '', status: 'prospect', source: 'Contatto a freddo', lastContact: day(-27), ownerId: 's2' },
+    { id: 'c12', name: 'Fabio Serra', role: 'Amministratore', email: 'fabio@palestreserra.example', phone: '', status: 'prospect', source: 'Sito web', lastContact: day(-4), ownerId: 's1' },
   ]
+  return rows.map((row) => ({
+    ...row,
+    companyId: `az-${row.id}`,
+    linkedin: '',
+    archivedOn: null,
+  }))
 }
 
 function demoOpportunities(contacts: Contact[]): Opportunity[] {
@@ -63,7 +97,7 @@ function demoOpportunities(contacts: Contact[]): Opportunity[] {
       id,
       title,
       contactId,
-      company: contact.company,
+      companyId: contact.companyId,
       product,
       value,
       stage,
@@ -136,6 +170,7 @@ export function createDemoData(): CrmData {
   const contacts = demoContacts()
   return {
     salespeople: demoSalespeople,
+    companies: demoCompanies(contacts),
     contacts,
     opportunities: demoOpportunities(contacts),
     activities: demoActivities(),
@@ -182,6 +217,15 @@ export function upgradeDemoData(data: CrmData): CrmData {
       .filter((item) => !isOriginal(item))
       .map((item) => ({ ...item, ownerId: validOwner(item.ownerId) })),
   )
+  // Le aziende dei contatti aggiunti, se non ci sono già con quel nome.
+  const companies = [...data.companies]
+  for (const contact of contacts) {
+    const wanted = demo.companies.find((item) => item.id === contact.companyId)
+    if (!wanted || companies.some((item) => item.id === wanted.id)) continue
+    const existing = findCompany(companies, wanted.name)
+    if (existing) contact.companyId = existing.id
+    else companies.push({ ...wanted, ownerId: contact.ownerId })
+  }
   const ownerOfContact = (id: string) =>
     contacts.find((item) => item.id === id)?.ownerId ?? null
 
@@ -224,6 +268,9 @@ export function upgradeDemoData(data: CrmData): CrmData {
       )
       .map((item) => ({
         ...item,
+        companyId:
+          contacts.find((contact) => contact.id === item.contactId)?.companyId ??
+          null,
         ownerId: validOwner(item.ownerId) ?? ownerOfContact(item.contactId),
         ownerInherited: item.ownerId === ownerOfContact(item.contactId),
       })),
@@ -245,8 +292,25 @@ export function upgradeDemoData(data: CrmData): CrmData {
   })
   return {
     ...data,
+    companies,
     contacts,
     opportunities,
     activities: [...data.activities, ...added],
   }
+}
+
+/** Settore, dimensione e sede delle aziende dimostrative, se mancano. */
+export function completeDemoCompanies(companies: Company[]): Company[] {
+  const demo = demoCompanies(demoContacts())
+  return companies.map((company) => {
+    const source = findCompany(demo, company.name)
+    return source && source.id === company.id
+      ? {
+          ...company,
+          industry: company.industry || source.industry,
+          size: company.size || source.size,
+          location: company.location || source.location,
+        }
+      : company
+  })
 }

@@ -1,4 +1,12 @@
 import {
+  findCompany,
+  hasHistory,
+  mergedCompany,
+  newCompany,
+  pendingOfCompany,
+  pendingOfContact,
+} from './companies.ts'
+import {
   UNASSIGNED,
   activitiesOfOpportunity,
   dateFromToday,
@@ -9,6 +17,7 @@ import {
 } from './model.ts'
 import type {
   Activity,
+  Company,
   Contact,
   CrmData,
   EmailDraft,
@@ -50,31 +59,140 @@ function assignmentEntry(
 }
 
 /**
- * Allinea le trattative al contatto: l'azienda, se era la stessa, e il
- * responsabile, se è ereditato. Le trattative chiuse tengono il responsabile
- * che avevano, per non spostare vendite già concluse a un altro commerciale;
- * se non ne avevano uno, prendono il primo assegnato al contatto. Se il contatto
- * torna "Non assegnato", le trattative tengono comunque un responsabile.
+ * Chi ha di nuovo trattative aperte o attività da fare non resta archiviato, e
+ * nemmeno l'azienda che ha un contatto attivo.
  */
-export function saveContact(data: CrmData, contact: Contact): CrmData {
+function reactivate(data: CrmData): CrmData {
+  const contacts = data.contacts.map((item) => {
+    if (item.archivedOn === null) return item
+    const { open, planned } = pendingOfContact(data, item.id)
+    return open + planned > 0 ? { ...item, archivedOn: null } : item
+  })
+  const next = { ...data, contacts }
+  return {
+    ...next,
+    companies: data.companies.map((item) => {
+      if (item.archivedOn === null) return item
+      const pending = pendingOfCompany(next, item.id)
+      return pending.contacts + pending.open > 0
+        ? { ...item, archivedOn: null }
+        : item
+    }),
+  }
+}
+
+export function saveCompany(data: CrmData, company: Company): CrmData {
+  return { ...data, companies: upsert(data.companies, company) }
+}
+
+/** Solo se nessun contatto e nessuna trattativa la usano. */
+export function deleteCompany(data: CrmData, id: string): CrmData {
+  const used = [...data.contacts, ...data.opportunities].some(
+    (item) => item.companyId === id,
+  )
+  return used
+    ? data
+    : { ...data, companies: data.companies.filter((item) => item.id !== id) }
+}
+
+/**
+ * Unisce un doppione: contatti e trattative passano a "into", che completa i
+ * campi vuoti con quelli dell'altra. Nessun contatto o trattativa si perde.
+ */
+export function mergeCompanies(data: CrmData, fromId: string, intoId: string): CrmData {
+  const from = data.companies.find((item) => item.id === fromId)
+  const into = data.companies.find((item) => item.id === intoId)
+  if (!from || !into || from === into) return data
+  const move = <T extends { companyId: string | null }>(item: T): T =>
+    item.companyId === fromId ? { ...item, companyId: intoId } : item
+  const merged = mergedCompany(from, into)
+  return reactivate({
+    ...data,
+    companies: data.companies
+      .filter((item) => item.id !== fromId)
+      .map((item) => (item.id === intoId ? merged : item)),
+    contacts: data.contacts.map(move),
+    opportunities: data.opportunities.map(move),
+  })
+}
+
+function setArchived<T extends { id: string; archivedOn: string | null }>(
+  items: T[],
+  id: string,
+  archive: boolean,
+) {
+  return items.map((item) =>
+    item.id === id
+      ? { ...item, archivedOn: archive ? dateFromToday(0) : null }
+      : item,
+  )
+}
+
+/** Archivia o riattiva; non archivia se ci sono ancora cose da concludere. */
+export function archiveContact(data: CrmData, id: string, archive: boolean): CrmData {
+  const { open, planned } = pendingOfContact(data, id)
+  if (archive && open + planned > 0) return data
+  return reactivate({ ...data, contacts: setArchived(data.contacts, id, archive) })
+}
+
+export function archiveCompany(data: CrmData, id: string, archive: boolean): CrmData {
+  const { contacts, open } = pendingOfCompany(data, id)
+  if (archive && contacts + open > 0) return data
+  return { ...data, companies: setArchived(data.companies, id, archive) }
+}
+
+/**
+ * Salva il contatto. "company" è il nome scritto nel modulo: collega l'azienda
+ * che lo ha già, altrimenti ne crea una; vuoto vuol dire nessuna azienda.
+ */
+export function saveContact(
+  stored: CrmData,
+  saved: Contact,
+  company?: string,
+): CrmData {
+  if (company === undefined) return linkContact(stored, saved)
+  const name = company.trim()
+  if (name === '') return linkContact(stored, { ...saved, companyId: null })
+  const known = findCompany(stored.companies, name)
+  const target = known ?? {
+    ...newCompany(crypto.randomUUID(), name),
+    ownerId: saved.ownerId,
+  }
+  return linkContact(known ? stored : saveCompany(stored, target), {
+    ...saved,
+    companyId: target.id,
+  })
+}
+
+/**
+ * Allinea le trattative al contatto. Se cambia azienda, restano a quella di
+ * allora. Il responsabile cambia solo se è ereditato: le trattative chiuse
+ * tengono quello che avevano, per non spostare vendite già concluse a un altro
+ * commerciale; se non ne avevano uno, prendono il primo assegnato al contatto.
+ * Se il contatto torna "Non assegnato", tengono comunque un responsabile.
+ */
+function linkContact(data: CrmData, contact: Contact): CrmData {
   const before = data.contacts.find((item) => item.id === contact.id)
   const contacts = upsert(data.contacts, contact)
-  if (!before) return { ...data, contacts }
+  if (!before) return reactivate({ ...data, contacts })
 
   const reassigned = before.ownerId !== contact.ownerId
-  return {
+  return reactivate({
     ...data,
     contacts,
     opportunities: data.opportunities.map((item) => {
       if (item.contactId !== contact.id) return item
-      const company =
-        item.company === before.company ? contact.company : item.company
+      // Prima non si sapeva l'azienda: ora che c'è, vale anche per le trattative.
+      const companyId =
+        before.companyId === null
+          ? (item.companyId ?? contact.companyId)
+          : item.companyId
       if (!reassigned || !item.ownerInherited || contact.ownerId === null) {
-        return { ...item, company }
+        return { ...item, companyId }
       }
       return isOpen(item) || item.ownerId === null
-        ? { ...item, company, ownerId: contact.ownerId }
-        : { ...item, company, ownerInherited: false }
+        ? { ...item, companyId, ownerId: contact.ownerId }
+        : { ...item, companyId, ownerInherited: false }
     }),
     activities: reassigned
       ? [
@@ -82,7 +200,7 @@ export function saveContact(data: CrmData, contact: Contact): CrmData {
           assignmentEntry(data, before.ownerId, contact.ownerId, contact.id, null),
         ]
       : data.activities,
-  }
+  })
 }
 
 export function saveSalesperson(
@@ -92,25 +210,18 @@ export function saveSalesperson(
   return { ...data, salespeople: upsert(data.salespeople, salesperson) }
 }
 
-/** Elimina anche trattative, attività e bozze del contatto. */
+/**
+ * Elimina il contatto e le sue bozze. Se ha trattative o attività non fa nulla:
+ * cancellarle toglierebbe vendite già registrate, quindi si può solo archiviare.
+ */
 export function deleteContact(data: CrmData, id: string): CrmData {
-  const removed = new Set(
-    data.opportunities
-      .filter((item) => item.contactId === id)
-      .map((item) => item.id),
-  )
-  const keep = (item: { contactId: string; opportunityId: string | null }) =>
-    item.contactId !== id
-  const detach = <T extends { opportunityId: string | null }>(item: T): T =>
-    item.opportunityId && removed.has(item.opportunityId)
-      ? { ...item, opportunityId: null }
-      : item
+  if (hasHistory(data, id)) return data
+  const keep = (item: { contactId: string }) => item.contactId !== id
   return {
     ...data,
     contacts: data.contacts.filter((contact) => contact.id !== id),
-    opportunities: data.opportunities.filter((item) => item.contactId !== id),
-    activities: data.activities.filter(keep).map(detach),
-    drafts: data.drafts.filter(keep).map(detach),
+    activities: data.activities.filter(keep),
+    drafts: data.drafts.filter(keep),
   }
 }
 
@@ -157,11 +268,11 @@ export function saveOpportunity(
       assignmentEntry(data, before.ownerId, item.ownerId, item.contactId, item.id),
     ]
   }
-  return {
+  return reactivate({
     ...data,
     opportunities: upsert(data.opportunities, item),
     activities,
-  }
+  })
 }
 
 /** `closing` completa una chiusura: motivo di perdita e data effettiva. */
@@ -171,14 +282,14 @@ export function changeStage(
   stage: Stage,
   closing: Partial<Pick<Opportunity, 'lossReason' | 'closedOn'>> = {},
 ): CrmData {
-  return {
+  return reactivate({
     ...data,
     opportunities: data.opportunities.map((item) =>
       item.id === id && item.stage !== stage
         ? withStageData({ ...withStage(item, stage), ...closing }, item)
         : item,
     ),
-  }
+  })
 }
 
 /** Attività e bozze restano nel contatto, senza più la trattativa. */
@@ -207,7 +318,7 @@ export function saveActivity(data: CrmData, saved: Activity): CrmData {
       delete activity.completedOn
     }
   }
-  return {
+  return reactivate({
     ...data,
     activities: upsert(data.activities, activity),
     contacts: data.contacts.map((contact) =>
@@ -217,7 +328,7 @@ export function saveActivity(data: CrmData, saved: Activity): CrmData {
         ? { ...contact, lastContact: activity.date }
         : contact,
     ),
-  }
+  })
 }
 
 export function deleteActivity(data: CrmData, id: string): CrmData {

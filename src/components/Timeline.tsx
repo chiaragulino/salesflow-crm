@@ -7,9 +7,12 @@ import { ConfirmButton } from './ConfirmButton.tsx'
 export function Timeline({
   activities,
   crm,
+  showContact = false,
 }: {
   activities: Activity[]
   crm: Crm
+  /** Per le schede che riuniscono più contatti */
+  showContact?: boolean
 }) {
   const planned = activities
     .filter((item) => item.status === 'pianificata')
@@ -28,7 +31,12 @@ export function Timeline({
       ) : (
         <ul>
           {[...planned, ...done].map((item) => (
-            <TimelineItem key={item.id} activity={item} crm={crm} />
+            <TimelineItem
+              key={item.id}
+              activity={item}
+              crm={crm}
+              showContact={showContact}
+            />
           ))}
         </ul>
       )}
@@ -36,7 +44,15 @@ export function Timeline({
   )
 }
 
-function TimelineItem({ activity, crm }: { activity: Activity; crm: Crm }) {
+function TimelineItem({
+  activity,
+  crm,
+  showContact,
+}: {
+  activity: Activity
+  crm: Crm
+  showContact: boolean
+}) {
   const { call, assignment } = activity
   const opportunity = crm.opportunities.find(
     (item) => item.id === activity.opportunityId,
@@ -60,6 +76,8 @@ function TimelineItem({ activity, crm }: { activity: Activity; crm: Crm }) {
                   ? 'Completata il '
                   : 'Completata, prevista il '}
         {formatDate(activity.completedOn ?? activity.date)}
+        {showContact &&
+          `, ${crm.contacts.find((item) => item.id === activity.contactId)?.name}`}
         {opportunity && `, ${opportunity.title}`}
       </p>
       {assignment && (

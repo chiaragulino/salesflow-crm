@@ -1,6 +1,18 @@
+import { readBackup, writeBackup } from './backup.ts'
 import type { CrmData } from './model.ts'
-import { V2_KEY, openData, readText, saveData } from './storage.ts'
+import {
+  BEFORE_MERGE_KEY,
+  DATA_KEY,
+  keepCopy,
+  openData,
+  readText,
+  saveData,
+} from './storage.ts'
 import type { Store } from './storage.ts'
+import * as actions from './store.ts'
+
+/** Ultima unione di aziende, salvata insieme ai dati di prima. */
+export type Merge = { fromId: string; from: string; into: string; at: string }
 
 /**
  * Dati aperti in questa scheda del browser. Ogni modifica parte dall'ultimo
@@ -14,7 +26,7 @@ export function openSession(store: Store) {
 
   function stored() {
     try {
-      return store.getItem(V2_KEY)
+      return store.getItem(DATA_KEY)
     } catch {
       return null
     }
@@ -32,15 +44,75 @@ export function openSession(store: Store) {
     return true
   }
 
+  function update(change: (data: CrmData) => CrmData) {
+    sync()
+    data = change(data)
+    const saved = saveData(store, data)
+    if (saved) known = stored()
+    return saved
+  }
+
+  function mergeCopy() {
+    try {
+      return store.getItem(BEFORE_MERGE_KEY) ?? ''
+    } catch {
+      return ''
+    }
+  }
+
   return {
     repairs,
     current: () => data,
     sync,
-    update(change: (data: CrmData) => CrmData) {
+    update,
+
+    /** Unisce solo se prima riesce a salvare una copia dei dati di adesso. */
+    mergeCompanies(fromId: string, intoId: string) {
       sync()
-      data = change(data)
-      const saved = saveData(store, data)
-      if (saved) known = stored()
+      const next = actions.mergeCompanies(data, fromId, intoId)
+      // Niente da unire: non si tocca la copia dell'unione precedente.
+      if (next === data) return false
+      const name = (id: string) => data.companies.find((item) => item.id === id)?.name ?? ''
+      const merge: Merge = {
+        fromId,
+        from: name(fromId),
+        into: name(intoId),
+        at: new Date().toISOString(),
+      }
+      // Stesso formato dei file esportati, più i dati dell'unione.
+      const copy = JSON.stringify({ ...JSON.parse(writeBackup(data)), merge })
+      if (!keepCopy(store, BEFORE_MERGE_KEY, copy)) return false
+      update(() => next)
+      return true
+    },
+
+    /** Ultima unione ancora annullabile, oppure null. */
+    lastMerge(): Merge | null {
+      try {
+        const { fromId, from, into, at } = JSON.parse(mergeCopy()).merge
+        const readable =
+          [fromId, from, into, at].every((item) => typeof item === 'string') &&
+          !Number.isNaN(Date.parse(at))
+        // Se l'azienda c'è già (per esempio da un'importazione) è già separata.
+        return readable && !data.companies.some((item) => item.id === fromId)
+          ? { fromId, from, into, at }
+          : null
+      } catch {
+        return null
+      }
+    },
+
+    /** Riporta tutti i dati a prima dell'ultima unione. */
+    undoMerge() {
+      const previous = readBackup(mergeCopy())
+      if ('error' in previous) return false
+      sync()
+      const current = data
+      const saved = update(() => previous.data)
+      // La copia si svuota solo quando i dati ripristinati sono al sicuro;
+      // altrimenti si resta ai dati di adesso.
+      if (saved) keepCopy(store, BEFORE_MERGE_KEY, '')
+      else data = current
       return saved
     },
   }

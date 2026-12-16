@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 
 /** Pulsante che agisce solo dopo una seconda conferma. */
 export function ConfirmButton({
@@ -9,7 +10,7 @@ export function ConfirmButton({
   ariaLabel,
 }: {
   label: string
-  question: string
+  question: ReactNode
   confirmLabel: string
   onConfirm: () => void
   ariaLabel?: string
@@ -29,7 +30,7 @@ export function ConfirmButton({
     )
   }
   return (
-    <span className="inline-confirm" role="alert">
+    <div className="inline-confirm" role="alert">
       {question}
       <button type="button" onClick={() => setAsking(false)}>
         Annulla
@@ -44,6 +45,6 @@ export function ConfirmButton({
       >
         {confirmLabel}
       </button>
-    </span>
+    </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Assistant } from './components/Assistant.tsx'
+import { Companies } from './components/Companies.tsx'
 import { Contacts } from './components/Contacts.tsx'
 import { Dashboard } from './components/Dashboard.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
@@ -10,6 +11,7 @@ import { useCrm } from './crm/useCrm.ts'
 
 const sections = [
   { id: 'dashboard', label: 'Dashboard' },
+  { id: 'aziende', label: 'Aziende' },
   { id: 'contatti', label: 'Contatti' },
   { id: 'pipeline', label: 'Pipeline' },
   { id: 'assistente', label: 'Assistente' },
@@ -75,6 +77,8 @@ function App() {
         <ErrorBoundary key={current.id}>
           {current.id === 'dashboard' ? (
             <Dashboard crm={crm} />
+          ) : current.id === 'aziende' ? (
+            <Companies crm={crm} />
           ) : current.id === 'contatti' ? (
             <Contacts crm={crm} />
           ) : current.id === 'pipeline' ? (

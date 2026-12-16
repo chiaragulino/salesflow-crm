@@ -1,10 +1,8 @@
 import type { CrmData } from './model.ts'
-import { readText } from './storage.ts'
+import { VERSION, readText } from './storage.ts'
 import type { Loaded } from './storage.ts'
 
 const APP = 'salesflow-ai'
-/** Versione dei dati contenuti nel file. */
-const VERSION = 2
 
 export function writeBackup(data: CrmData) {
   return JSON.stringify(

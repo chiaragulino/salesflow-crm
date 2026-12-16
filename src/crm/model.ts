@@ -23,6 +23,8 @@ export const sources = [
   'Sito web',
   'Evento',
   'Contatto a freddo',
+  'LinkedIn',
+  'Upwork',
 ] as const
 
 export type Source = (typeof sources)[number]
@@ -43,11 +45,32 @@ export type Salesperson = {
   active: boolean
 }
 
+/**
+ * Azienda. Il nome sta solo qui: contatti e trattative tengono il suo id. I
+ * campi vuoti sono informazioni non ancora note.
+ */
+export type Company = {
+  id: string
+  name: string
+  /** Settore */
+  industry: string
+  /** Una delle fasce di companySizes */
+  size: string
+  /** Sede */
+  location: string
+  website: string
+  linkedin: string
+  ownerId: string | null
+  /** Giorno di archiviazione; null se attiva */
+  archivedOn: string | null
+}
+
 /** Tutte le date senza orario sono locali, nel formato AAAA-MM-GG. */
 export type Contact = {
   id: string
   name: string
-  company: string
+  /** null = nessuna azienda */
+  companyId: string | null
   role: string
   email: string
   phone: string
@@ -56,6 +79,9 @@ export type Contact = {
   lastContact: string
   /** Commerciale assegnato; null = non assegnato */
   ownerId: string | null
+  linkedin: string
+  /** Giorno di archiviazione; null se attivo */
+  archivedOn: string | null
 }
 
 /** Ingresso in una fase: la permanenza finisce con l'ingresso successivo. */
@@ -69,7 +95,8 @@ export type Opportunity = {
   id: string
   title: string
   contactId: string
-  company: string
+  /** Può restare quella di allora, se il contatto cambia azienda */
+  companyId: string | null
   /** Prodotto o servizio di interesse */
   product: string
   value: number
@@ -137,6 +164,7 @@ export type EmailDraft = {
 
 export type CrmData = {
   salespeople: Salesperson[]
+  companies: Company[]
   contacts: Contact[]
   opportunities: Opportunity[]
   activities: Activity[]

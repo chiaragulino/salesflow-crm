@@ -54,6 +54,8 @@ const sourcePoints: Record<Source, number> = {
   'Sito web': 5,
   Evento: 5,
   'Contatto a freddo': 0,
+  LinkedIn: 5,
+  Upwork: 5,
 }
 
 export type Criterion = {

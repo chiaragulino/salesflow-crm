@@ -210,6 +210,7 @@ export function analyzeCall(
   contact: Contact,
   opportunity: Opportunity | undefined,
   callDate: string,
+  company: string,
 ): CallAnalysis {
   const sentences = notes
     .split(/(?<=[.!?;])\s+|\n+/)
@@ -282,7 +283,7 @@ export function analyzeCall(
     .slice(0, 3)
   const about = opportunity ? ` su "${opportunity.title}"` : ''
   const summary = [
-    `Chiamata del ${formatDate(callDate)} con ${contact.name} (${contact.company})${about}.`,
+    `Chiamata del ${formatDate(callDate)} con ${contact.name}${company && ` (${company})`}${about}.`,
     ...(highlights.length > 0 ? highlights : customer.slice(0, 2)),
     `Esito: ${rule.outcome.toLowerCase()}.`,
   ].join(' ')

@@ -14,6 +14,7 @@ import {
   weightedValue,
 } from '../crm/model.ts'
 import type { Stage } from '../crm/model.ts'
+import { companyName } from '../crm/companies.ts'
 import { scoreOpportunity } from '../crm/scoring.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { LossDialog } from './LossDialog.tsx'
@@ -119,8 +120,12 @@ export function Pipeline({ crm }: { crm: Crm }) {
                       {deal.title}
                     </button>
                     <p>
-                      {deal.company},{' '}
-                      {crm.contacts.find((item) => item.id === deal.contactId)?.name}
+                      {[
+                        companyName(crm.companies, deal.companyId),
+                        crm.contacts.find((item) => item.id === deal.contactId)?.name,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                     </p>
                     {deal.product && <p>{deal.product}</p>}
                     <p>Responsabile: {ownerName(crm.salespeople, deal.ownerId)}</p>

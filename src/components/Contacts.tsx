@@ -8,9 +8,12 @@ import {
   totalValue,
 } from '../crm/model.ts'
 import type { ContactStatus } from '../crm/model.ts'
+import { companyName } from '../crm/companies.ts'
 import { ALL_OWNERS, matchesOwner } from '../crm/owners.ts'
 import { scoreContact } from '../crm/scoring.ts'
 import type { Crm } from '../crm/useCrm.ts'
+import { ArchiveFilter } from './Archive.tsx'
+import { CompanyDialog } from './CompanyDialog.tsx'
 import { ContactDialog } from './ContactDialog.tsx'
 import { OwnerFilter } from './OwnerOptions.tsx'
 
@@ -20,19 +23,25 @@ export function Contacts({ crm }: { crm: Crm }) {
   const [owner, setOwner] = useState<string>(ALL_OWNERS)
   // Id del contatto aperto, oppure 'new'
   const [editing, setEditing] = useState<string | null>(null)
+  const [companyId, setCompanyId] = useState<string | null>(null)
+  const [archived, setArchived] = useState(false)
 
   const search = query.trim().toLowerCase()
   const rows = crm.contacts
     .filter(
       (contact) =>
+        (contact.archivedOn !== null) === archived &&
         (status === 'tutti' || contact.status === status) &&
         matchesOwner(owner, contact.ownerId) &&
-        [contact.name, contact.company, contact.email].some((text) =>
-          text.toLowerCase().includes(search),
-        ),
+        [
+          contact.name,
+          companyName(crm.companies, contact.companyId),
+          contact.email,
+        ].some((text) => text.toLowerCase().includes(search)),
     )
     .map((contact) => ({
       contact,
+      company: companyName(crm.companies, contact.companyId),
       score: scoreContact(contact, crm),
       open: crm.opportunities.filter(
         (item) => item.contactId === contact.id && isOpen(item),
@@ -74,6 +83,12 @@ export function Contacts({ crm }: { crm: Crm }) {
           value={owner}
           onChange={setOwner}
         />
+        <ArchiveFilter
+          label="Contatti attivi o archiviati"
+          options={['Attivi', 'Archiviati']}
+          value={archived}
+          onChange={setArchived}
+        />
       </div>
 
       {rows.length === 0 ? (
@@ -95,18 +110,32 @@ export function Contacts({ crm }: { crm: Crm }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ contact, score, open }) => (
+            {rows.map(({ contact, company, score, open }) => (
               <tr key={contact.id}>
                 <td>
                   <button className="link" onClick={() => setEditing(contact.id)}>
                     {contact.name}
                   </button>
-                  <div>{contact.company}</div>
+                  <div>
+                    {company ? (
+                      <button
+                        className="link"
+                        aria-label={`Azienda ${company}`}
+                        onClick={() => setCompanyId(contact.companyId)}
+                      >
+                        {company}
+                      </button>
+                    ) : (
+                      'Nessuna azienda'
+                    )}
+                  </div>
                 </td>
                 <td>
                   {contactStatuses.find((item) => item.id === contact.status)?.label}
                 </td>
-                <td>{ownerName(crm.salespeople, contact.ownerId)}</td>
+                <td className={contact.ownerId === null ? 'late' : undefined}>
+                  {ownerName(crm.salespeople, contact.ownerId)}
+                </td>
                 <td className="wide-only">{formatDate(contact.lastContact)}</td>
                 <td className="wide-only number">
                   {open.length > 0
@@ -127,6 +156,14 @@ export function Contacts({ crm }: { crm: Crm }) {
         </table>
       )}
 
+      {companyId && (
+        <CompanyDialog
+          key={companyId}
+          company={crm.companies.find((item) => item.id === companyId)}
+          crm={crm}
+          onClose={() => setCompanyId(null)}
+        />
+      )}
       {editing && (
         <ContactDialog
           key={editing}

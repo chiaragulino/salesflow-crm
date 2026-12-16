@@ -131,16 +131,18 @@ export function writeEmail(
   type: EmailType,
   opportunity: Opportunity,
   contact: Contact,
+  company: string,
 ): { subject: string; body: string } {
+  const recipient = company || 'voi'
   const { title } = opportunity
   const templates: Record<EmailType, { subject: string; text: string }> = {
     presentazione: {
       subject: `${title}: una prima chiamata`,
-      text: `le scrivo a proposito di "${title}" per ${opportunity.company}.\n\nMi farebbe piacere fissare una breve chiamata per capire meglio le vostre esigenze. Quali giorni e orari le sono più comodi?`,
+      text: `le scrivo a proposito di "${title}" per ${recipient}.\n\nMi farebbe piacere fissare una breve chiamata per capire meglio le vostre esigenze. Quali giorni e orari le sono più comodi?`,
     },
     esigenze: {
       subject: `${title}: qualche informazione per la proposta`,
-      text: `per preparare una proposta adatta a ${opportunity.company} su "${title}" mi servirebbero alcune informazioni:\n\n- gli obiettivi principali del progetto\n- i tempi che avete in mente\n- le persone coinvolte nella decisione\n\nSe preferisce, possiamo parlarne in una breve chiamata.`,
+      text: `per preparare una proposta adatta a ${recipient} su "${title}" mi servirebbero alcune informazioni:\n\n- gli obiettivi principali del progetto\n- i tempi che avete in mente\n- le persone coinvolte nella decisione\n\nSe preferisce, possiamo parlarne in una breve chiamata.`,
     },
     appuntamento: {
       subject: `${title}: fissiamo un appuntamento`,
@@ -156,11 +158,11 @@ export function writeEmail(
     },
     ricontatto: {
       subject: `${title}: riprendiamo il discorso`,
-      text: `non ci sentiamo da un po' e vorrei riprendere il discorso su "${title}".\n\nIl progetto è ancora di interesse per ${opportunity.company}? Se le priorità sono cambiate, mi faccia sapere come posso esserle utile.`,
+      text: `non ci sentiamo da un po' e vorrei riprendere il discorso su "${title}".\n\nIl progetto è ancora di interesse per ${recipient}? Se le priorità sono cambiate, mi faccia sapere come posso esserle utile.`,
     },
     tempi: {
       subject: `${title}: aggiorniamo i tempi`,
-      text: `${opportunity.expectedClose ? `per "${title}" avevo indicato come data di riferimento il ${formatDate(opportunity.expectedClose)}.` : `le scrivo a proposito di "${title}".`}\n\nVorrei capire con lei se il progetto è ancora in programma e quali tempi sono realistici per ${opportunity.company}.`,
+      text: `${opportunity.expectedClose ? `per "${title}" avevo indicato come data di riferimento il ${formatDate(opportunity.expectedClose)}.` : `le scrivo a proposito di "${title}".`}\n\nVorrei capire con lei se il progetto è ancora in programma e quali tempi sono realistici per ${recipient}.`,
     },
   }
   const { subject, text } = templates[type]

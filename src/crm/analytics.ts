@@ -90,13 +90,14 @@ function mean(numbers: number[]) {
 export function metricsOf(data: CrmData, filters: Filters) {
   const { created, open, won, lost, all } = selectDeals(data, filters)
   const closed = won.length + lost.length
-  const contacts = data.contacts.filter((item) =>
-    matchesOwner(filters.owner, item.ownerId),
+  const contacts = data.contacts.filter(
+    (item) =>
+      item.archivedOn === null && matchesOwner(filters.owner, item.ownerId),
   )
   // Se il filtro lascia solo le vinte o solo le perse, il rapporto non ha senso.
   const comparable = filters.stage === 'tutte' && filters.status === 'tutte'
   return {
-    /** Con "tutti" conta solo i contatti che hanno un commerciale */
+    /** Senza gli archiviati. Con "tutti" conta solo i contatti che hanno un commerciale */
     contacts:
       filters.owner === ALL_OWNERS
         ? contacts.filter((item) => item.ownerId !== null).length

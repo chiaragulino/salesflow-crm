@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { analyzeCall } from '../crm/callAnalysis.ts'
 import type { CallAnalysis } from '../crm/callAnalysis.ts'
+import { companyName } from '../crm/companies.ts'
 import { dateFromToday, stageInfo, stages } from '../crm/model.ts'
 import type {
   CallReport,
@@ -12,6 +13,7 @@ import type {
 } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { usePersistentState } from '../usePersistentState.ts'
+import { ContactOptions } from './CompanyField.tsx'
 import { ConfirmButton } from './ConfirmButton.tsx'
 import { LossDialog } from './LossDialog.tsx'
 
@@ -81,7 +83,13 @@ export function CallAnalyzer({
       setMessage('')
       setCall({
         ...call,
-        analysis: analyzeCall(call.notes, contact, opportunity, call.date),
+        analysis: analyzeCall(
+          call.notes,
+          contact,
+          opportunity,
+          call.date,
+          companyName(crm.companies, opportunity?.companyId ?? contact.companyId),
+        ),
       })
     })
     results.current?.focus()
@@ -121,11 +129,7 @@ export function CallAnalyzer({
               <option value="" disabled>
                 Scegli un contatto
               </option>
-              {crm.contacts.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}, {item.company}
-                </option>
-              ))}
+              <ContactOptions crm={crm} currentId={contact?.id} />
             </select>
           </label>
           <label>

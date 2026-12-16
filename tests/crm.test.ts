@@ -28,16 +28,27 @@ import { ALL_OWNERS, NO_OWNER } from '../src/crm/owners.ts'
 import { currentPeriod, inPeriod, periodLabel, periodsSince } from '../src/crm/periods.ts'
 import { scoreContact, scoreOpportunity } from '../src/crm/scoring.ts'
 import { createDemoData } from '../src/crm/seed.ts'
+import {
+  companyData,
+  companyName,
+  linkedinUrl,
+  mergePreview,
+  sameEmail,
+  similarCompanies,
+  webUrl,
+} from '../src/crm/companies.ts'
 import { readBackup, writeBackup } from '../src/crm/backup.ts'
 import { openSession } from '../src/crm/session.ts'
 import {
-  BEFORE_HISTORY_KEY,
+  BEFORE_MERGE_KEY,
   BEFORE_REPAIR_KEY,
   DAMAGED_KEY,
+  DATA_KEY,
   V1_KEY,
   V2_KEY,
   loadData,
   openData,
+  saveData,
 } from '../src/crm/storage.ts'
 import * as store from '../src/crm/store.ts'
 
@@ -76,11 +87,17 @@ test('la migrazione dalla v1 conserva contatti e trattative e non tocca la v1', 
 
   assert.deepEqual(
     data.contacts,
-    v1.contacts.map((contact) => ({ ...contact, ownerId: null })),
+    v1.contacts.map(({ company, ...contact }) => ({
+      ...contact,
+      companyId: data.companies.find((item) => item.name === company)?.id,
+      ownerId: null,
+      linkedin: '',
+      archivedOn: null,
+    })),
   )
   assert.ok(data.salespeople.length > 0)
   assert.deepEqual(
-    data.opportunities.map((item) => [item.id, item.title, item.value, item.stage, item.probability, item.company]),
+    data.opportunities.map((item) => [item.id, item.title, item.value, item.stage, item.probability, companyName(data.companies, item.companyId)]),
     [
       ['d1', 'Gestionale', 28000, 'negoziazione', 75, 'Officine Valdarno'],
       ['d2', 'Sito', 700, 'qualificazione', 10, 'Ditta'],
@@ -88,15 +105,22 @@ test('la migrazione dalla v1 conserva contatti e trattative e non tocca la v1', 
     ],
   )
   assert.equal(storage.getItem(V1_KEY), raw)
-  // Il secondo avvio legge la v2, senza ripartire dalla v1.
+  // Il secondo avvio legge i dati nuovi, senza ripartire dalla v1.
   const edited = store.deleteOpportunity(data, 'd3')
-  storage.setItem(V2_KEY, JSON.stringify(edited))
+  saveData(storage, edited)
   assert.deepEqual(loadData(storage), edited)
 })
 
-test('i dati v2 illeggibili vengono messi da parte prima di ripartire', () => {
-  const storage = fakeStorage({ [V2_KEY]: '{rotto' })
-  assert.equal(loadData(storage).contacts.length, 12)
+test('i dati illeggibili vengono messi da parte prima di ripartire', () => {
+  const old = fakeStorage({ [V2_KEY]: '{rotto' })
+  assert.equal(openData(old).repairs.length, 1)
+  assert.equal(old.getItem(V2_KEY), '{rotto')
+
+  // Se sono rovinati quelli attuali si riparte dalla versione precedente.
+  const storage = fakeStorage({ [DATA_KEY]: '{rotto', [V1_KEY]: JSON.stringify(v1) })
+  const opened = openData(storage)
+  assert.deepEqual(opened.data.contacts.map((item) => item.id), ['c1', 'x'])
+  assert.equal(opened.repairs.length, 2)
   assert.equal(storage.getItem(DAMAGED_KEY), '{rotto')
 })
 
@@ -170,6 +194,7 @@ test("l'analisi ricava bisogni, obiezioni, fase e data dal testo", () => {
     contactOf(data, 'c2'),
     get(data, 'd2'),
     dateFromToday(0),
+    'Officine Valdarno',
   )
   assert.match(report.needs, /integrare il magazzino/)
   assert.doesNotMatch(report.needs, /risentirci/)
@@ -186,7 +211,7 @@ test("l'analisi ricava bisogni, obiezioni, fase e data dal testo", () => {
 test("l'analisi riconosce le negazioni e non fa retrocedere la fase", () => {
   const data = createDemoData()
   const run = (text: string, id = 'd1') =>
-    analyzeCall(text, contactOf(data, 'c1'), get(data, id), dateFromToday(0)).report
+    analyzeCall(text, contactOf(data, 'c1'), get(data, id), dateFromToday(0), '').report
 
   const lost = run('Non sono più interessati, hanno scelto un altro fornitore.')
   assert.equal(lost.suggestedStage, 'perso')
@@ -208,7 +233,7 @@ test('le date nel testo partono dal giorno della chiamata', () => {
   let wednesday = dateFromToday(1)
   while (new Date(wednesday).getUTCDay() !== 3) wednesday = addDays(wednesday, 1)
   const date = (text: string) =>
-    analyzeCall(text, contactOf(data, 'c1'), undefined, wednesday).report.followUpDate
+    analyzeCall(text, contactOf(data, 'c1'), undefined, wednesday, '').report.followUpDate
   assert.equal(date('Ci sentiamo domani.'), addDays(wednesday, 1))
   assert.equal(date('Ci sentiamo dopodomani.'), addDays(wednesday, 2))
   assert.equal(date('Ci sentiamo venerdì.'), addDays(wednesday, 2))
@@ -233,16 +258,19 @@ test('le eliminazioni non lasciano riferimenti a trattative o contatti mancanti'
   assert.equal(without.drafts[0].opportunityId, null)
   assert.equal(without.activities.find((item) => item.id === 'a1')?.opportunityId, null)
 
-  const gone = store.deleteContact(data, 'c1')
-  assert.equal(gone.drafts.length, 0)
-  assert.ok(![...gone.opportunities, ...gone.activities].some((item) => item.contactId === 'c1'))
+  // Senza trattative né attività il contatto si elimina, con le sue bozze.
+  data = store.saveContact(data, { ...contactOf(data, 'c1'), id: 'n' })
+  data = store.saveDraft(data, { ...data.drafts[0], id: 'b2', contactId: 'n', opportunityId: null })
+  const gone = store.deleteContact(data, 'n')
+  assert.deepEqual(gone.drafts.map((item) => item.id), ['b'])
+  assert.equal(gone.contacts.length, 12)
 })
 
-test("cambiare azienda al contatto aggiorna le trattative che l'avevano uguale", () => {
+test("rinominare un'azienda vale ovunque, perché il nome sta in un posto solo", () => {
   let data = createDemoData()
-  data = store.saveContact(data, { ...contactOf(data, 'c1'), company: 'Nuovo nome' })
-  assert.equal(get(data, 'd1').company, 'Nuovo nome')
-  assert.equal(get(data, 'd2').company, 'Nordest Logistica')
+  data = store.saveCompany(data, { ...data.companies[0], name: 'Nuovo nome' })
+  assert.equal(companyName(data.companies, get(data, 'd1').companyId), 'Nuovo nome')
+  assert.equal(companyName(data.companies, get(data, 'd2').companyId), 'Nordest Logistica')
 })
 
 test('suggerimenti solo per le trattative aperte', () => {
@@ -261,7 +289,7 @@ test('il link mailto codifica accenti, simboli e a capo', () => {
 })
 
 test("i dati v2 senza anagrafica si completano e i responsabili scritti a mano diventano commerciali", () => {
-  const demo = createDemoData()
+  const demo = asV2(createDemoData())
   const without = (item: object, ...keys: string[]) =>
     Object.fromEntries(Object.entries(item).filter(([key]) => !keys.includes(key)))
   const old = {
@@ -365,7 +393,7 @@ test('la data di chiusura si registra, si corregge e si azzera riaprendo', () =>
 })
 
 test('le trattative già chiuse senza data prendono quella prevista, mai futura', () => {
-  const demo = createDemoData()
+  const demo = asV2(createDemoData())
   const old = {
     ...demo,
     opportunities: demo.opportunities.map((item) => ({
@@ -379,7 +407,7 @@ test('le trattative già chiuse senza data prendono quella prevista, mai futura'
   assert.equal(get(data, 'd7').closedOn, dateFromToday(-9))
   assert.equal(get(data, 'd8').closedOn, dateFromToday(0))
   assert.equal(get(data, 'd1').closedOn, null)
-  assert.equal(JSON.parse(storage.getItem(V2_KEY) ?? '').opportunities[7].closedOn, dateFromToday(0))
+  assert.equal(JSON.parse(storage.getItem(DATA_KEY) ?? '').opportunities[7].closedOn, dateFromToday(0))
 })
 
 test('mese, trimestre e anno includono le date giuste', () => {
@@ -477,14 +505,14 @@ test('una trattativa senza un contatto esistente non si salva e quelle orfane si
   assert.equal(store.saveOpportunity(data, { ...get(data, 'd1'), id: 'x', contactId: 'manca' }, null), data)
 
   const broken = { ...data, contacts: data.contacts.filter((item) => item.id !== 'c1') }
-  const storage = fakeStorage({ [V2_KEY]: JSON.stringify(broken) })
+  const storage = fakeStorage({ [V2_KEY]: JSON.stringify(asV2(broken)) })
   const fixed = loadData(storage)
   assert.equal(fixed.opportunities.length, data.opportunities.length)
   for (const item of fixed.opportunities) {
     assert.ok(fixed.contacts.some((contact) => contact.id === item.contactId))
     assert.ok(fixed.salespeople.some((owner) => owner.id === item.ownerId))
   }
-  assert.equal(contactOf(fixed, 'c1').company, 'Officine Valdarno')
+  assert.equal(companyName(fixed.companies, contactOf(fixed, 'c1').companyId), 'Officine Valdarno')
 })
 
 test('lo storico registra le fasi e corregge i ripensamenti dello stesso giorno', () => {
@@ -557,7 +585,7 @@ test("l'andamento delle vendite somma al valore vinto", () => {
 })
 
 test('i dati dimostrativi vecchi si completano senza toccare le modifiche', () => {
-  const { contacts, opportunities, salespeople } = createDemoData()
+  const { contacts, opportunities, salespeople } = asV2(createDemoData())
   const old = {
     salespeople,
     contacts: contacts.slice(0, 8).map((item) => ({ ...item, ownerId: null, phone: item.id === 'c2' ? '123' : '' })),
@@ -572,7 +600,7 @@ test('i dati dimostrativi vecchi si completano senza toccare le modifiche', () =
   const raw = JSON.stringify(old)
   const storage = fakeStorage({ [V2_KEY]: raw })
   const data = loadData(storage)
-  assert.equal(storage.getItem(BEFORE_HISTORY_KEY), raw)
+  assert.equal(storage.getItem(V2_KEY), raw)
   assert.equal(contactOf(data, 'c2').phone, '123')
   assert.equal(contactOf(data, 'c6').ownerId, null)
   assert.equal(get(data, 'd1').value, 99)
@@ -580,6 +608,8 @@ test('i dati dimostrativi vecchi si completano senza toccare le modifiche', () =
   assert.deepEqual(get(data, 'd2').stageHistory, [])
   assert.equal(get(data, 'd3'), undefined)
   assert.equal(data.opportunities.length, 22)
+  assert.equal(data.companies.length, 12)
+  assert.ok([...data.contacts, ...data.opportunities].every((item) => companyName(data.companies, item.companyId)))
   assert.ok(data.opportunities.every((item) => item.ownerId !== null))
   assert.deepEqual(loadData(storage), data)
 
@@ -594,14 +624,14 @@ test('i dati dimostrativi vecchi si completano senza toccare le modifiche', () =
 function useEverywhere(data: CrmData) {
   for (const contact of data.contacts) {
     scoreContact(contact, data)
-    for (const text of [contact.name, contact.company, contact.email]) text.toLowerCase()
+    for (const text of [contact.name, contact.email]) text.toLowerCase()
     formatDate(contact.lastContact)
   }
   for (const item of data.opportunities) {
     scoreOpportunity(item, data)
     for (const date of [item.expectedClose, item.closedOn, item.createdOn]) formatDate(date ?? '')
     const contact = contactOf(data, item.contactId)
-    for (const { id } of emailTypes) writeEmail(id, item, contact)
+    for (const { id } of emailTypes) writeEmail(id, item, contact, companyName(data.companies, item.companyId))
   }
   for (const item of data.activities) formatDate(activityDay(item))
   suggestNextActions(data)
@@ -614,7 +644,7 @@ function useEverywhere(data: CrmData) {
 
 test('dati rovinati: la lettura li rende utilizzabili, li segnala e conserva l\'originale', () => {
   const data = createDemoData()
-  const raw = JSON.parse(JSON.stringify(data))
+  const raw = JSON.parse(JSON.stringify({ version: 3, ...data }))
   delete raw.contacts[0].email
   delete raw.contacts[0].lastContact
   raw.contacts[1].phone = 333
@@ -631,7 +661,7 @@ test('dati rovinati: la lettura li rende utilizzabili, li segnala e conserva l\'
   raw.activities.push(null, { id: 'orfana', contactId: 'manca', type: 'attivita', title: 'Orfana', date: '2026-12-01', status: 'completata' })
   raw.drafts = [{ id: 'b', contactId: 'c1', subject: 'Prova', body: 'Testo', updatedAt: 'boh' }]
   const text = JSON.stringify(raw)
-  const storage = fakeStorage({ [V2_KEY]: text })
+  const storage = fakeStorage({ [DATA_KEY]: text })
 
   const opened = openData(storage)
   useEverywhere(opened.data)
@@ -652,10 +682,10 @@ test('dati rovinati: la lettura li rende utilizzabili, li segnala e conserva l\'
 })
 
 test('i dati integri non vengono toccati né segnalati', () => {
-  const text = JSON.stringify(createDemoData())
-  const storage = fakeStorage({ [V2_KEY]: text })
+  const text = JSON.stringify({ version: 3, ...createDemoData() })
+  const storage = fakeStorage({ [DATA_KEY]: text })
   assert.deepEqual(openData(storage).repairs, [])
-  assert.equal(storage.getItem(V2_KEY), text)
+  assert.equal(storage.getItem(DATA_KEY), text)
   assert.equal(storage.getItem(BEFORE_REPAIR_KEY), null)
 })
 
@@ -663,10 +693,10 @@ test('se la copia non riesce, la riparazione non sostituisce l\'originale', () =
   const raw = JSON.parse(JSON.stringify(createDemoData()))
   raw.opportunities[0].value = null
   const text = JSON.stringify(raw)
-  const storage = fakeStorage({ [V2_KEY]: text })
+  const storage = fakeStorage({ [DATA_KEY]: text })
   const full = { ...storage, setItem: () => { throw new Error('pieno') } }
   assert.ok(openData(full).repairs.some((problem) => problem.includes('spazio')))
-  assert.equal(storage.getItem(V2_KEY), text)
+  assert.equal(storage.getItem(DATA_KEY), text)
 })
 
 test('esportare e importare restituisce dati identici; i file sbagliati si rifiutano', () => {
@@ -702,7 +732,7 @@ test('due schede aperte non si cancellano le modifiche', () => {
   }
   assert.equal(a.sync(), false)
   // Un salvataggio illeggibile di un'altra scheda non sostituisce i dati buoni.
-  storage.setItem(V2_KEY, '{rotto')
+  storage.setItem(DATA_KEY, '{rotto')
   assert.equal(a.sync(), false)
   a.update((data) => store.deleteOpportunity(data, 'd3'))
   assert.equal(loadData(storage).opportunities.length, 21)
@@ -723,4 +753,239 @@ test('se il salvataggio fallisce le modifiche restano aperte e si ritentano', ()
   full = false
   assert.equal(session.update((data) => store.deleteOpportunity(data, 'd2')), true)
   assert.equal(loadData(storage).opportunities.length, 21)
+})
+
+/** Gli stessi dati come li salvava la versione 2, con l'azienda scritta a mano. */
+function asV2({ companies, ...data }: CrmData) {
+  const toText = <T extends { companyId: string | null }>({ companyId, ...item }: T) => ({
+    ...item,
+    company: companyName(companies, companyId),
+  })
+  return {
+    ...data,
+    contacts: data.contacts.map(toText).map(({ linkedin, archivedOn, ...item }) => {
+      assert.ok(linkedin === '' && archivedOn === null)
+      return item
+    }),
+    opportunities: data.opportunities.map(toText),
+  }
+}
+
+test('la migrazione alla v3 crea le aziende senza cambiare altro e conserva la v2', () => {
+  const demo = createDemoData()
+  const text = JSON.stringify(asV2(demo))
+  const storage = fakeStorage({ [V2_KEY]: text })
+  const { data, repairs } = openData(storage)
+
+  assert.deepEqual(repairs, [])
+  assert.equal(storage.getItem(V2_KEY), text)
+  assert.equal(data.companies.length, 12)
+  assert.deepEqual(metricsOf(data, noFilters), metricsOf(demo, noFilters))
+  assert.deepEqual(asV2(data), asV2(demo))
+  // I dati dimostrativi ricevono anche settore, sede e responsabile.
+  assert.deepEqual(data.companies, demo.companies)
+  // La seconda apertura legge la v3 e non la riscrive.
+  const saved = storage.getItem(DATA_KEY)
+  assert.deepEqual(openData(storage), { data, repairs: [] })
+  assert.equal(storage.getItem(DATA_KEY), saved)
+})
+
+test('nella migrazione i nomi uguali si uniscono, quelli simili si segnalano', () => {
+  const raw = asV2(createDemoData())
+  raw.contacts[1].company = '  officine   VALDARNO '
+  raw.contacts[2].company = 'Officine Valdarno S.r.l.'
+  raw.contacts[3].company = ''
+  raw.opportunities[0].company = 'Altra ditta'
+  const data = loadData(fakeStorage({ [V2_KEY]: JSON.stringify(raw) }))
+  const [a, b, c, d] = data.contacts
+  assert.equal(a.companyId, b.companyId)
+  assert.notEqual(a.companyId, c.companyId)
+  assert.equal(d.companyId, null)
+  assert.equal(companyName(data.companies, get(data, 'd1').companyId), 'Altra ditta')
+  assert.deepEqual(
+    similarCompanies(data.companies, 'Officine Valdarno', a.companyId ?? '').map((item) => item.id),
+    [c.companyId],
+  )
+  assert.equal(similarCompanies(data.companies, 'Officine', undefined).length, 0)
+})
+
+test('i file esportati prima della v3 si importano con le aziende', () => {
+  const file = JSON.stringify({ app: 'salesflow-ai', version: 2, data: asV2(createDemoData()) })
+  assert.deepEqual(readBackup(file), { data: createDemoData(), repairs: [] })
+})
+
+test("un'azienda persa viene ricreata e tiene insieme contatti e trattative", () => {
+  const data = createDemoData()
+  const raw = { version: 3, ...data, companies: data.companies.slice(1) }
+  const opened = openData(fakeStorage({ [DATA_KEY]: JSON.stringify(raw) }))
+  const found = companyData(opened.data, 'az-c1')
+  assert.deepEqual([found.contacts.length, found.opportunities.length], [1, 1])
+  assert.ok(opened.repairs.some((problem) => problem.includes('azienda mancante')))
+  useEverywhere(opened.data)
+})
+
+test("il nome scritto nel contatto collega l'azienda esistente o ne crea una", () => {
+  let data = createDemoData()
+  const base = { ...contactOf(data, 'c6'), ownerId: 's2' }
+  data = store.saveContact(data, { ...base, id: 'n1' }, ' officine valdarno ')
+  assert.equal(contactOf(data, 'n1').companyId, 'az-c1')
+  assert.equal(data.companies.length, 12)
+  data = store.saveContact(data, { ...base, id: 'n2' }, 'Nuova Srl')
+  const created = data.companies.at(-1)
+  assert.deepEqual([data.companies.length, created?.name, created?.ownerId], [13, 'Nuova Srl', 's2'])
+  data = store.saveContact(data, { ...base, id: 'n3' }, '')
+  assert.equal(contactOf(data, 'n3').companyId, null)
+  assert.deepEqual(sameEmail(data.contacts, 'PAOLO@grecoimpianti.example', 'n3').map((item) => item.id), ['c6', 'n1', 'n2'])
+})
+
+test("se un contatto cambia azienda le trattative restano a quella di allora", () => {
+  let data = createDemoData()
+  data = store.saveContact(data, contactOf(data, 'c1'), 'Hotel Belvedere')
+  assert.equal(contactOf(data, 'c1').companyId, 'az-c7')
+  assert.equal(get(data, 'd1').companyId, 'az-c1')
+  // Lo storico è uno solo: le attività della trattativa restano alla prima.
+  const before = companyData(data, 'az-c1')
+  assert.deepEqual([before.contacts.length, before.opportunities.length], [0, 1])
+  assert.ok(before.activities.every((item) => item.opportunityId === 'd1') && before.activities.length === 2)
+  assert.ok(companyData(data, 'az-c7').activities.every((item) => item.opportunityId !== 'd1'))
+})
+
+test('unire due aziende sposta tutto e completa solo i campi vuoti', () => {
+  let data = createDemoData()
+  data = store.saveCompany(data, { ...data.companies[0], id: 'doppia', name: 'Officine Valdarno srl', industry: 'Altro', website: 'www.valdarno.example' })
+  data = store.saveContact(data, { ...contactOf(data, 'c1'), id: 'n' }, 'Officine Valdarno srl')
+  const total = metricsOf(data, noFilters)
+  data = store.mergeCompanies(data, 'doppia', 'az-c1')
+  const merged = data.companies.find((item) => item.id === 'az-c1')
+  assert.deepEqual([merged?.industry, merged?.website], ['Meccanica', 'www.valdarno.example'])
+  assert.equal(data.companies.length, 12)
+  assert.equal(companyData(data, 'az-c1').contacts.length, 2)
+  assert.deepEqual(metricsOf(data, noFilters), total)
+  assert.equal(store.mergeCompanies(data, 'az-c1', 'az-c1'), data)
+})
+
+test('archiviare conserva le vendite; chi ha uno storico non si elimina', () => {
+  let data = createDemoData()
+  const { wonValue } = metricsOf(data, noFilters)
+  // Riva ha vendite vinte, una trattativa aperta: prima va conclusa.
+  assert.equal(store.deleteContact(data, 'c10'), data)
+  assert.equal(store.archiveContact(data, 'c10', true), data)
+  data = store.changeStage(data, 'd14', 'perso', { lossReason: 'Prova' })
+  data = store.archiveContact(data, 'c10', true)
+  assert.equal(contactOf(data, 'c10').archivedOn, dateFromToday(0))
+  assert.equal(metricsOf(data, noFilters).wonValue, wonValue)
+  assert.equal(metricsOf(data, noFilters).contacts, 10)
+
+  // L'azienda si archivia solo senza contatti attivi, e non si elimina se usata.
+  assert.equal(store.archiveCompany(data, 'az-c9', true), data)
+  data = store.archiveCompany(data, 'az-c10', true)
+  const isArchived = () => data.companies.find((item) => item.id === 'az-c10')?.archivedOn !== null
+  assert.ok(isArchived())
+  assert.equal(store.deleteCompany(data, 'az-c10'), data)
+
+  // Riaprire una trattativa riporta entrambi tra gli attivi.
+  data = store.changeStage(data, 'd14', 'negoziazione')
+  assert.equal(contactOf(data, 'c10').archivedOn, null)
+  assert.ok(!isArchived())
+})
+
+test('i link si aprono solo su indirizzi web, e LinkedIn solo sul suo dominio', () => {
+  assert.equal(webUrl('www.azienda.it'), 'https://www.azienda.it/')
+  assert.equal(linkedinUrl('linkedin.com/in/prova'), 'https://linkedin.com/in/prova')
+  assert.equal(linkedinUrl('https://it.linkedin.com/company/prova'), 'https://it.linkedin.com/company/prova')
+  for (const wrong of ['', 'javascript:alert(1)', 'data:text/html,x', 'prova', 'file:///c:/x']) {
+    assert.equal(webUrl(wrong), null, wrong)
+  }
+  for (const wrong of ['https://linkedin.com.falso.it', 'https://falsolinkedin.com', 'www.azienda.it']) {
+    assert.equal(linkedinUrl(wrong), null, wrong)
+  }
+})
+
+test("prima di unire si vede cosa si sposta e cosa si perde", () => {
+  const data = createDemoData()
+  const [officine, nordest] = data.companies
+  assert.deepEqual(mergePreview(data, nordest, officine), {
+    contacts: 1,
+    opportunities: 3,
+    discarded: ['name', 'industry', 'location'],
+  })
+  // I campi vuoti dell'azienda che resta si completano: lì non si perde nulla.
+  const empty = { ...officine, industry: '', location: '', ownerId: null }
+  assert.deepEqual(mergePreview(data, nordest, empty).discarded, ['name'])
+})
+
+test("l'unione si annulla e torna tutto identico, anche dopo un riavvio", () => {
+  const storage = fakeStorage()
+  const session = openSession(storage)
+  assert.equal(session.lastMerge(), null)
+  assert.equal(session.undoMerge(), false)
+  const before = session.current()
+
+  assert.equal(session.mergeCompanies('az-c2', 'az-c1'), true)
+  assert.equal(session.current().companies.length, 11)
+
+  // Un'unione impossibile non tocca la copia di quella riuscita.
+  const copy = storage.getItem(BEFORE_MERGE_KEY)
+  assert.equal(session.mergeCompanies('az-c2', 'az-c1'), false)
+  assert.equal(storage.getItem(BEFORE_MERGE_KEY), copy)
+
+  const reopened = openSession(storage)
+  const merge = reopened.lastMerge()
+  assert.deepEqual([merge?.from, merge?.into], ['Nordest Logistica', 'Officine Valdarno'])
+  assert.equal(reopened.undoMerge(), true)
+  assert.deepEqual(reopened.current(), before)
+  assert.deepEqual(loadData(storage), before)
+  assert.equal(reopened.lastMerge(), null)
+})
+
+test("dopo due unioni si annulla solo l'ultima", () => {
+  const session = openSession(fakeStorage())
+  session.mergeCompanies('az-c2', 'az-c1')
+  const afterFirst = session.current()
+  session.mergeCompanies('az-c3', 'az-c1')
+  assert.equal(session.undoMerge(), true)
+  assert.deepEqual(session.current(), afterFirst)
+  assert.equal(session.lastMerge(), null)
+})
+
+test("senza spazio per la copia l'unione non parte", () => {
+  const storage = fakeStorage()
+  const session = openSession({
+    ...storage,
+    setItem(key: string, value: string) {
+      if (key === BEFORE_MERGE_KEY) throw new Error('spazio esaurito')
+      storage.setItem(key, value)
+    },
+  })
+  const before = session.current()
+  const saved = storage.getItem(DATA_KEY)
+  assert.equal(session.mergeCompanies('az-c2', 'az-c1'), false)
+  assert.equal(session.current(), before)
+  assert.equal(storage.getItem(DATA_KEY), saved)
+})
+
+test("se il ripristino non si salva, la copia dell'unione resta", () => {
+  const storage = fakeStorage()
+  let full = false
+  const session = openSession({
+    ...storage,
+    setItem(key: string, value: string) {
+      if (full) throw new Error('spazio esaurito')
+      storage.setItem(key, value)
+    },
+  })
+  session.mergeCompanies('az-c2', 'az-c1')
+  full = true
+  assert.equal(session.undoMerge(), false)
+  assert.equal(session.current().companies.length, 11)
+  full = false
+  const reopened = openSession(storage)
+  assert.equal(reopened.lastMerge()?.from, 'Nordest Logistica')
+  assert.equal(reopened.undoMerge(), true)
+
+  // Una copia rovinata non si propone e non cambia i dati.
+  storage.setItem(BEFORE_MERGE_KEY, '{rotto')
+  assert.equal(reopened.lastMerge(), null)
+  assert.equal(reopened.undoMerge(), false)
+  assert.equal(reopened.current().companies.length, 12)
 })

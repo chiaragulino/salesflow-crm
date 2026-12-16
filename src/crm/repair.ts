@@ -1,4 +1,6 @@
+import { newCompany } from './companies.ts'
 import { contactStatuses, sources, stageInfo, stages } from './model.ts'
+import type { Company } from './model.ts'
 
 export type Raw = Record<string, unknown>
 
@@ -81,6 +83,39 @@ export function repair(raw: Raw, note: Note): Raw {
     }
   }
 
+  const archived = (value: unknown) => (isDate(value) ? value : null)
+  /** Prima della versione 3 l'azienda era un testo: la converte storage.ts. */
+  const hasCompanies = raw.companies !== undefined || raw.version !== undefined
+  const companies = records('companies', 'Aziende').map((item): Company => {
+    const name = required(item.name, 'Azienda da completare', 'Azienda', 'nome')
+    checkOwner(item, `Azienda "${name}"`)
+    return {
+      ...newCompany(item.id as string, name),
+      ...item,
+      id: item.id as string,
+      name,
+      industry: text(item.industry),
+      size: text(item.size),
+      location: text(item.location),
+      website: text(item.website),
+      linkedin: text(item.linkedin),
+      ownerId: typeof item.ownerId === 'string' ? item.ownerId : null,
+      archivedOn: archived(item.archivedOn),
+    }
+  })
+
+  /** Un'azienda persa viene ricreata: chi la condivideva resta insieme. */
+  function company(item: Raw, where: string): Raw {
+    if (!hasCompanies) return { company: text(item.company) }
+    const id = text(item.companyId)
+    if (id === '') return { companyId: null }
+    if (!companies.some((other) => other.id === id)) {
+      note(`${where}: azienda mancante, ricreata da completare`)
+      companies.push(newCompany(id, 'Azienda da completare'))
+    }
+    return { companyId: id }
+  }
+
   const contacts = records('contacts', 'Contatti').map((item) => {
     const name = required(item.name, 'Contatto da completare', 'Contatto', 'nome')
     const where = `Contatto "${name}"`
@@ -94,11 +129,13 @@ export function repair(raw: Raw, note: Note): Raw {
     return {
       ...item,
       name,
-      company: required(item.company, 'Azienda da completare', where, 'azienda'),
+      ...company(item, where),
       role: text(item.role),
       email: text(item.email),
       phone: text(item.phone),
       lastContact: date(item.lastContact, where, 'data di ultimo contatto'),
+      linkedin: text(item.linkedin),
+      archivedOn: archived(item.archivedOn),
     }
   })
 
@@ -120,7 +157,7 @@ export function repair(raw: Raw, note: Note): Raw {
       ...item,
       title,
       contactId: text(item.contactId) || crypto.randomUUID(),
-      company: text(item.company),
+      ...company(item, where),
       product: text(item.product),
       value: Number.isFinite(value) ? value : 0,
       stage,
@@ -222,6 +259,7 @@ export function repair(raw: Raw, note: Note): Raw {
   return {
     ...raw,
     ...(hasSalespeople && { salespeople }),
+    ...(hasCompanies && { companies }),
     contacts,
     opportunities,
     activities,

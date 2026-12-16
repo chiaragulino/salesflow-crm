@@ -11,38 +11,57 @@ import {
   totalValue,
 } from '../crm/model.ts'
 import type { Contact, ContactStatus, Source, Stage } from '../crm/model.ts'
+import {
+  companyName,
+  hasHistory,
+  linkedinUrl,
+  pendingOfContact,
+  sameEmail,
+} from '../crm/companies.ts'
 import { scoreContact } from '../crm/scoring.ts'
 import type { Crm } from '../crm/useCrm.ts'
+import { ArchiveSection } from './Archive.tsx'
+import { CompanyField } from './CompanyField.tsx'
 import { FormDialog } from './FormDialog.tsx'
+import { LinkField } from './LinkField.tsx'
 import { ownerFromValue, ownerToValue } from '../crm/owners.ts'
 import { OwnerOptions } from './OwnerOptions.tsx'
 import { OpportunityDialog } from './OpportunityDialog.tsx'
 import { ScoreDetails } from './ScoreDetails.tsx'
 import { Timeline } from './Timeline.tsx'
 
-function deleteWarning(opportunities: number, activities: number, drafts: number) {
-  const linked = [
-    opportunities > 0 &&
-      (opportunities === 1 ? '1 trattativa' : `${opportunities} trattative`),
-    activities > 0 && `${activities} attività in timeline`,
-    drafts > 0 && (drafts === 1 ? '1 bozza email' : `${drafts} bozze email`),
-  ].filter(Boolean)
-  return linked.length === 0
+function deleteWarning(drafts: number) {
+  return drafts === 0
     ? 'Il contatto verrà eliminato.'
-    : `Il contatto verrà eliminato insieme a: ${linked.join(', ')}.`
+    : `Il contatto verrà eliminato insieme a: ${drafts === 1 ? '1 bozza email' : `${drafts} bozze email`}.`
+}
+
+function contactBlock(crm: Crm, id: string) {
+  const { open, planned } = pendingOfContact(crm, id)
+  const parts = [
+    open > 0 && `trattative aperte ${open}`,
+    planned > 0 && `attività da fare ${planned}`,
+  ].filter(Boolean)
+  return parts.length > 0 ? parts.join(', ') : null
 }
 
 export function ContactDialog({
   contact,
+  companyId,
   crm,
   onClose,
 }: {
   contact?: Contact
+  /** Azienda già scelta per un nuovo contatto */
+  companyId?: string
   crm: Crm
   onClose: () => void
 }) {
   // Id della trattativa aperta sopra questa scheda, oppure 'new'
   const [opened, setOpened] = useState<string | null>(null)
+
+  const [email, setEmail] = useState(contact?.email ?? '')
+  const duplicates = sameEmail(crm.contacts, email, contact?.id)
 
   const mine = (item: { contactId: string }) => item.contactId === contact?.id
   const opportunities = crm.opportunities.filter(mine)
@@ -57,25 +76,30 @@ export function ContactDialog({
       <FormDialog
         title={contact ? contact.name : 'Nuovo contatto'}
         onClose={onClose}
-        onDelete={contact && (() => crm.deleteContact(contact.id))}
-        deleteWarning={deleteWarning(
-          opportunities.length,
-          activities.length,
-          drafts.length,
-        )}
+        onDelete={
+          contact && !hasHistory(crm, contact.id)
+            ? () => crm.deleteContact(contact.id)
+            : undefined
+        }
+        deleteWarning={deleteWarning(drafts.length)}
         onSave={(values) =>
-          crm.saveContact({
-            id: contact?.id ?? crypto.randomUUID(),
-            name: values.name,
-            company: values.company,
-            role: values.role,
-            email: values.email,
-            phone: values.phone,
-            status: values.status as ContactStatus,
-            source: values.source as Source,
-            lastContact: values.lastContact,
-            ownerId: ownerFromValue(values.owner),
-          })
+          crm.saveContact(
+            {
+              id: contact?.id ?? crypto.randomUUID(),
+              name: values.name,
+              companyId: contact?.companyId ?? null,
+              role: values.role,
+              email: values.email,
+              phone: values.phone,
+              status: values.status as ContactStatus,
+              source: values.source as Source,
+              lastContact: values.lastContact,
+              ownerId: ownerFromValue(values.owner),
+              linkedin: values.linkedin,
+              archivedOn: contact?.archivedOn ?? null,
+            },
+            values.company,
+          )
         }
         details={
           contact && (
@@ -121,6 +145,11 @@ export function ContactDialog({
               </section>
               <ScoreDetails score={scoreContact(contact, crm)} />
               <Timeline activities={activities} crm={crm} />
+              <ArchiveSection
+                archivedOn={contact.archivedOn}
+                blocked={contactBlock(crm, contact.id)}
+                onArchive={(archive) => crm.archiveContact(contact.id, archive)}
+              />
               {drafts.length > 0 && (
                 <p className="detail">
                   {drafts.length === 1
@@ -143,10 +172,12 @@ export function ContactDialog({
             >
               {!contact && (
                 <option value="" disabled>
-                  Scegli un commerciale o "Non assegnato"
+                  Scegli un commerciale
                 </option>
               )}
+              {/* "Non assegnato" resta solo a chi lo è già: va completato. */}
               <OwnerOptions
+                required={contact?.ownerId !== null}
                 salespeople={crm.salespeople}
                 currentId={contact?.ownerId}
               />
@@ -156,22 +187,49 @@ export function ContactDialog({
             Nome e cognome
             <input name="name" required pattern=".*\S.*" defaultValue={contact?.name} />
           </label>
-          <label>
-            Azienda
-            <input name="company" required pattern=".*\S.*" defaultValue={contact?.company} />
-          </label>
+          <CompanyField
+            companies={crm.companies}
+            defaultValue={companyName(
+              crm.companies,
+              contact ? contact.companyId : (companyId ?? null),
+            )}
+            movesFrom={
+              contact && opportunities.length > 0
+                ? companyName(crm.companies, contact.companyId)
+                : ''
+            }
+          />
           <label>
             Ruolo
             <input name="role" defaultValue={contact?.role} />
           </label>
           <label>
             Email
-            <input name="email" type="email" defaultValue={contact?.email} />
+            <input
+              name="email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+            {duplicates.length > 0 && (
+              <span>
+                Email già usata da {duplicates.map((item) => item.name).join(', ')}:
+                controlla che non sia la stessa persona.
+              </span>
+            )}
           </label>
           <label>
             Telefono
             <input name="phone" type="tel" defaultValue={contact?.phone} />
           </label>
+          <LinkField
+            name="linkedin"
+            label="Profilo LinkedIn"
+            openLabel="Apri il profilo su LinkedIn"
+            error="Scrivi un indirizzo di linkedin.com."
+            defaultValue={contact?.linkedin}
+            toUrl={linkedinUrl}
+          />
           <label>
             Ultimo contatto
             <input

@@ -19,6 +19,7 @@ import { formatDays } from '../crm/analytics.ts'
 import type { Activity, Opportunity, Stage } from '../crm/model.ts'
 import { scoreOpportunity } from '../crm/scoring.ts'
 import type { Crm } from '../crm/useCrm.ts'
+import { ContactOptions } from './CompanyField.tsx'
 import { FormDialog } from './FormDialog.tsx'
 import { LossReasonField } from './LossDialog.tsx'
 import { OwnerOptions } from './OwnerOptions.tsx'
@@ -31,17 +32,20 @@ const INHERITED = 'contatto'
 export function OpportunityDialog({
   opportunity,
   contactId: initialContactId = '',
+  companyId: initialCompanyId,
   crm,
   onClose,
 }: {
   opportunity?: Opportunity
   /** Contatto già scelto per una nuova trattativa */
   contactId?: string
+  /** Azienda già scelta: limita i contatti tra cui scegliere */
+  companyId?: string
   crm: Crm
   onClose: () => void
 }) {
   const companyOf = (id: string) =>
-    crm.contacts.find((contact) => contact.id === id)?.company ?? ''
+    crm.contacts.find((contact) => contact.id === id)?.companyId ?? null
 
   const activities = opportunity
     ? activitiesOfOpportunity(crm, opportunity.id)
@@ -51,8 +55,10 @@ export function OpportunityDialog({
   const [contactId, setContactId] = useState(
     opportunity?.contactId ?? initialContactId,
   )
-  const [company, setCompany] = useState(
-    opportunity?.company ?? companyOf(initialContactId),
+  const [companyId, setCompanyId] = useState(
+    opportunity
+      ? opportunity.companyId
+      : (initialCompanyId ?? companyOf(initialContactId)),
   )
   const [progress, setProgress] = useState<{
     stage: Stage
@@ -99,14 +105,18 @@ export function OpportunityDialog({
       title={opportunity ? opportunity.title : 'Nuova trattativa'}
       onClose={onClose}
       onDelete={opportunity && (() => crm.deleteOpportunity(opportunity.id))}
-      deleteWarning="La trattativa verrà eliminata. Il contatto, le attività e le bozze collegate restano."
+      deleteWarning={`La trattativa verrà eliminata${
+        opportunity && !isOpen(opportunity)
+          ? ' e il suo valore uscirà dai risultati della Dashboard'
+          : ''
+      }. Il contatto, le attività e le bozze collegate restano.`}
       onSave={(values) =>
         crm.saveOpportunity(
           {
             id: opportunity?.id ?? crypto.randomUUID(),
             title: values.title,
             contactId,
-            company: values.company,
+            companyId: values.companyId || null,
             product: values.product,
             value: Number(values.value),
             stage: progress.stage,
@@ -171,29 +181,36 @@ export function OpportunityDialog({
             onChange={(event) => {
               const id = event.target.value
               // L'azienda segue il contatto, a meno che sia stata cambiata a mano.
-              if (company === companyOf(contactId)) setCompany(companyOf(id))
+              if (companyId === companyOf(contactId)) setCompanyId(companyOf(id))
               setContactId(id)
             }}
           >
             <option value="" disabled>
               Scegli un contatto
             </option>
-            {crm.contacts.map((contact) => (
-              <option key={contact.id} value={contact.id}>
-                {contact.name}, {contact.company}
-              </option>
-            ))}
+            <ContactOptions
+              crm={crm}
+              currentId={opportunity?.contactId}
+              companyId={opportunity ? undefined : initialCompanyId}
+            />
           </select>
         </label>
         <label>
           Azienda
-          <input
-            name="company"
-            required
-            pattern=".*\S.*"
-            value={company}
-            onChange={(event) => setCompany(event.target.value)}
-          />
+          <select
+            name="companyId"
+            value={companyId ?? ''}
+            onChange={(event) => setCompanyId(event.target.value || null)}
+          >
+            <option value="">Nessuna azienda</option>
+            {crm.companies
+              .filter((item) => item.archivedOn === null || item.id === companyId)
+              .map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+          </select>
         </label>
         <label>
           Prodotto o servizio di interesse

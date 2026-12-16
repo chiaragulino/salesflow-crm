@@ -7,6 +7,7 @@ import {
   selectDeals,
 } from '../crm/analytics.ts'
 import type { Filters, Metrics } from '../crm/analytics.ts'
+import { companyName } from '../crm/companies.ts'
 import {
   formatDate,
   formatEuro,
@@ -89,7 +90,7 @@ export function TeamPerformance({
       : everyone.filter((item) => item.id === owner)
   const team = {
     ...metricsOf(crm, { ...filters, owner: ALL_OWNERS }),
-    contacts: crm.contacts.length,
+    contacts: crm.contacts.filter((item) => item.archivedOn === null).length,
   }
   const opened = rows.find((item) => item.id === openedId)
   const label = periodLabel(period)
@@ -329,7 +330,7 @@ function OwnerDeals({
   function describe(deal: Opportunity) {
     const contact = crm.contacts.find((item) => item.id === deal.contactId)
     return [
-      deal.company,
+      companyName(crm.companies, deal.companyId),
       formatEuro(deal.value),
       deal.closedOn
         ? `chiusa il ${formatDate(deal.closedOn)}${deal.lossReason && `, motivo: ${deal.lossReason}`}`

@@ -20,6 +20,7 @@ import {
   selectDeals,
 } from '../crm/analytics.ts'
 import type { Filters } from '../crm/analytics.ts'
+import { companyName } from '../crm/companies.ts'
 import { ALL_OWNERS, NO_OWNER, matchesOwner } from '../crm/owners.ts'
 import { currentPeriod, periodLabel } from '../crm/periods.ts'
 import type { Crm } from '../crm/useCrm.ts'
@@ -50,7 +51,8 @@ export function Dashboard({ crm }: { crm: Crm }) {
   const deals = selectDeals(crm, filters)
   const metrics = metricsOf(crm, filters)
   const { open } = deals
-  const contacts = crm.contacts.filter((item) => matchesOwner(owner, item.ownerId))
+  const active = crm.contacts.filter((item) => item.archivedOn === null)
+  const contacts = active.filter((item) => matchesOwner(owner, item.ownerId))
   // Un'attività segue la sua trattativa; senza trattativa segue il contatto, e
   // non può rispettare un filtro per fase o stato.
   const anyDeal = filters.stage === 'tutte' && filters.status === 'tutte'
@@ -88,7 +90,7 @@ export function Dashboard({ crm }: { crm: Crm }) {
     id: deal.id,
     label: deal.title,
     detail: [
-      deal.company,
+      companyName(crm.companies, deal.companyId),
       formatEuro(deal.value),
       `chiusura ${formatDate(deal.expectedClose)}`,
     ]
@@ -122,7 +124,12 @@ export function Dashboard({ crm }: { crm: Crm }) {
       tasks: stale.map((contact) => ({
         id: contact.id,
         label: contact.name,
-        detail: `${contact.company}, ultimo contatto ${daysSince(contact.lastContact)} giorni fa`,
+        detail: [
+          companyName(crm.companies, contact.companyId),
+          `ultimo contatto ${daysSince(contact.lastContact)} giorni fa`,
+        ]
+          .filter(Boolean)
+          .join(', '),
         onOpen: () => setEditing({ type: 'contact', id: contact.id }),
       })),
     },
@@ -134,7 +141,7 @@ export function Dashboard({ crm }: { crm: Crm }) {
       value: metrics.contacts,
       note:
         owner === ALL_OWNERS
-          ? `Senza commerciale: ${crm.contacts.length - metrics.contacts}`
+          ? `Senza commerciale: ${active.length - metrics.contacts}`
           : 'Non dipendono dal periodo',
     },
     { label: 'Trattative create', value: metrics.created, note: label },

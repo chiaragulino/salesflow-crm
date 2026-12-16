@@ -6,6 +6,7 @@ import {
   stageReport,
 } from '../crm/analytics.ts'
 import type { selectDeals, Thresholds } from '../crm/analytics.ts'
+import { companyName } from '../crm/companies.ts'
 import { daysSince, formatDate, formatEuro, ownerName, stageInfo } from '../crm/model.ts'
 import type { Opportunity } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
@@ -107,7 +108,14 @@ export function Bottlenecks({
                   <li key={deal.id}>
                     <DealButton deal={deal} onOpen={onOpenDeal} />
                     <p>
-                      {deal.company}, {formatEuro(deal.value)}, {note}.{' '}
+                      {[
+                        companyName(crm.companies, deal.companyId),
+                        formatEuro(deal.value),
+                        note,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                      .{' '}
                       {ownerName(crm.salespeople, deal.ownerId)}
                     </p>
                   </li>

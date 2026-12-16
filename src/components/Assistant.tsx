@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { emailTypes, suggestNextActions, writeEmail } from '../crm/assistant.ts'
 import type { EmailType } from '../crm/assistant.ts'
+import { companyName } from '../crm/companies.ts'
 import {
   activitiesOfOpportunity,
   formatDate,
@@ -77,7 +78,12 @@ export function Assistant({ crm }: { crm: Crm }) {
         contactId: contact.id,
         opportunityId: opportunity.id,
         template: type,
-        ...writeEmail(type, opportunity, contact),
+        ...writeEmail(
+          type,
+          opportunity,
+          contact,
+          companyName(crm.companies, opportunity.companyId),
+        ),
         updatedAt: '',
       },
     )
@@ -162,8 +168,13 @@ export function Assistant({ crm }: { crm: Crm }) {
                   >
                     <h3>{item.action}</h3>
                     <p>
-                      {item.opportunity.title}, {item.opportunity.company},{' '}
-                      {formatEuro(item.opportunity.value)}
+                      {[
+                        item.opportunity.title,
+                        companyName(crm.companies, item.opportunity.companyId),
+                        formatEuro(item.opportunity.value),
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                     </p>
                     <p className={item.priority === 1 ? 'late' : undefined}>
                       {item.reason}

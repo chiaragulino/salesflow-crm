@@ -172,6 +172,12 @@ button.link:hover {
   text-decoration: underline;
 }
 
+/* Azienda sotto il nome del contatto: secondaria rispetto a questo. */
+td div button.link {
+  font-weight: inherit;
+  color: inherit;
+}
+
 .page-head {
   display: flex;
   flex-wrap: wrap;
@@ -563,6 +569,10 @@ dialog h2 {
 
 .item-actions {
   margin-top: 8px;
+}
+
+.undo-merge {
+  margin-bottom: 16px;
 }
 
 .call {

@@ -1,22 +1,19 @@
 import { useState } from 'react'
-import { readBackup, writeBackup } from '../crm/backup.ts'
-import { dateFromToday } from '../crm/model.ts'
+import { readBackup } from '../crm/backup.ts'
 import type { CrmData } from '../crm/model.ts'
 import { BEFORE_IMPORT_KEY } from '../crm/storage.ts'
 import type { Loaded } from '../crm/storage.ts'
 import type { Crm } from '../crm/useCrm.ts'
-import { downloadText } from '../download.ts'
 import { ConfirmButton } from './ConfirmButton.tsx'
+import { ExportButton } from './ExportButton.tsx'
 import { RepairList } from './RepairList.tsx'
 
-const describe = ({ contacts, opportunities, activities, drafts }: CrmData) =>
-  `contatti ${contacts.length}, trattative ${opportunities.length}, attività ${activities.length}, bozze ${drafts.length}`
+const describe = ({ companies, contacts, opportunities, activities, drafts }: CrmData) =>
+  `aziende ${companies.length}, contatti ${contacts.length}, trattative ${opportunities.length}, attività ${activities.length}, bozze ${drafts.length}`
 
 export function DataBackup({ crm }: { crm: Crm }) {
   const [file, setFile] = useState<(Loaded & { name: string }) | null>(null)
   const [message, setMessage] = useState('')
-  const { salespeople, contacts, opportunities, activities, drafts } = crm
-  const data = { salespeople, contacts, opportunities, activities, drafts }
 
   function replace(next: CrmData, done: string) {
     setFile(null)
@@ -40,17 +37,9 @@ export function DataBackup({ crm }: { crm: Crm }) {
         I dati stanno solo in questo browser. Esportali ogni tanto: il file
         contiene dati personali, conservalo in un posto sicuro.
       </p>
-      <p>Nel CRM ora: {describe(data)}.</p>
+      <p>Nel CRM ora: {describe(crm)}.</p>
       <div className="item-actions">
-        <button
-          type="button"
-          onClick={() => {
-            downloadText(`salesflow-${dateFromToday(0)}.json`, writeBackup(data))
-            setMessage('Esportazione avviata: controlla i download del browser.')
-          }}
-        >
-          Esporta i dati
-        </button>
+        <ExportButton data={crm} />
         {localStorage.getItem(BEFORE_IMPORT_KEY) !== null && (
           <ConfirmButton
             label="Annulla l'ultima importazione"

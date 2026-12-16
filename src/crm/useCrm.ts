@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type {
   Activity,
+  Company,
   Contact,
   CrmData,
   EmailDraft,
@@ -9,7 +10,7 @@ import type {
   Stage,
 } from './model.ts'
 import { openSession } from './session.ts'
-import { BEFORE_IMPORT_KEY, V2_KEY, keepCopy } from './storage.ts'
+import { BEFORE_IMPORT_KEY, DATA_KEY, keepCopy } from './storage.ts'
 import * as store from './store.ts'
 
 export function useCrm() {
@@ -21,7 +22,7 @@ export function useCrm() {
   useEffect(() => {
     // Arriva solo quando a salvare è un'altra scheda del browser.
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== V2_KEY || !session.sync()) return
+      if (event.key !== DATA_KEY || !session.sync()) return
       setData(session.current())
       setChangedElsewhere(true)
     }
@@ -51,8 +52,29 @@ export function useCrm() {
     },
     saveSalesperson: (salesperson: Salesperson) =>
       commit((data) => store.saveSalesperson(data, salesperson)),
-    saveContact: (contact: Contact) =>
-      commit((data) => store.saveContact(data, contact)),
+    saveCompany: (company: Company) =>
+      commit((data) => store.saveCompany(data, company)),
+    deleteCompany: (id: string) =>
+      commit((data) => store.deleteCompany(data, id)),
+    /** false se non è riuscita la copia dei dati: in quel caso non unisce. */
+    mergeCompanies: (fromId: string, intoId: string) => {
+      const merged = session.mergeCompanies(fromId, intoId)
+      // Salva di nuovo gli stessi dati: così un errore viene segnalato.
+      commit((data) => data)
+      return merged
+    },
+    lastMerge: session.lastMerge,
+    undoMerge: () => {
+      const undone = session.undoMerge()
+      commit((data) => data)
+      return undone
+    },
+    archiveCompany: (id: string, archive: boolean) =>
+      commit((data) => store.archiveCompany(data, id, archive)),
+    saveContact: (contact: Contact, company?: string) =>
+      commit((data) => store.saveContact(data, contact, company)),
+    archiveContact: (id: string, archive: boolean) =>
+      commit((data) => store.archiveContact(data, id, archive)),
     deleteContact: (id: string) =>
       commit((data) => store.deleteContact(data, id)),
     saveOpportunity: (
