@@ -37,10 +37,11 @@ function deleteWarning(drafts: number) {
 }
 
 function contactBlock(crm: Crm, id: string) {
-  const { open, planned } = pendingOfContact(crm, id)
+  const { open, planned, meetings } = pendingOfContact(crm, id)
   const parts = [
     open > 0 && `trattative aperte ${open}`,
     planned > 0 && `attività da fare ${planned}`,
+    meetings > 0 && `appuntamenti da svolgere ${meetings}`,
   ].filter(Boolean)
   return parts.length > 0 ? parts.join(', ') : null
 }
@@ -144,7 +145,12 @@ export function ContactDialog({
                 </div>
               </section>
               <ScoreDetails score={scoreContact(contact, crm)} />
-              <Timeline activities={activities} crm={crm} />
+              <Timeline
+                activities={activities}
+                appointments={crm.appointments.filter(mine)}
+                newFor={{ contactId: contact.id }}
+                crm={crm}
+              />
               <ArchiveSection
                 archivedOn={contact.archivedOn}
                 blocked={contactBlock(crm, contact.id)}
@@ -233,6 +239,9 @@ export function ContactDialog({
           <label>
             Ultimo contatto
             <input
+              // Un appuntamento segnato svolto da qui sotto aggiorna la data:
+              // il campo riparte da quella, o salvando la sovrascriverebbe.
+              key={contact?.lastContact}
               name="lastContact"
               type="date"
               required

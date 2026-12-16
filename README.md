@@ -18,8 +18,8 @@ Se PowerShell blocca `npm`, usa `npm.cmd` (per esempio `npm.cmd run dev`).
 ## Dati
 
 I dati stanno nel `localStorage` del browser, nella chiave `salesflow-crm-v3`:
-aziende, contatti, opportunità (trattative), commerciali, attività (timeline) e
-bozze email. Al primo avvio i dati della versione precedente (`salesflow-crm-v2`,
+aziende, contatti, opportunità (trattative), commerciali, attività (timeline),
+appuntamenti e bozze email. Al primo avvio i dati della versione precedente (`salesflow-crm-v2`,
 o `salesflow-crm-v1`) vengono convertiti; l'originale non viene modificato e
 resta come copia di sicurezza.
 
@@ -56,7 +56,7 @@ copiarli. Un contatto può non avere un'azienda.
   annullare solo l'ultima unione: tutto il CRM torna a quel momento, quindi si
   perdono anche le modifiche successive.
 - Se un contatto cambia azienda, le trattative restano a quella di allora.
-- Un contatto con trattative o attività non si elimina, si archivia: le sue
+- Un contatto con trattative, attività o appuntamenti non si elimina, si archivia: le sue
   vendite restano nei conteggi. Prima vanno concluse le trattative aperte e le
   attività da fare. Riaprire una trattativa lo riporta tra gli attivi.
 - Sito e LinkedIn sono link esterni: l'app non scambia dati con quei siti.
@@ -120,6 +120,7 @@ pagina Report settimanale.
 | Valore medio | media di aperte, vinte e perse considerate |
 | Ciclo di vendita | giorni medi da creazione a chiusura di vinte e perse |
 | Avanzate | ancora aperte alla fine del periodo e in una fase più avanti che all'inizio, o alla creazione se nate nel periodo; ognuna conta una volta |
+| Appuntamenti fissati e svolti | registrati nel periodo, anche se poi annullati; avvenuti nel periodo |
 | Giorni medi per fase | media di ogni passaggio registrato; per la fase attuale, fino a oggi |
 
 Il valore vinto non è il fatturato incassato: mancano dati su fatture e pagamenti.
@@ -133,9 +134,8 @@ non si confronta: il suo valore nei giorni passati non viene conservato.
 
 La pagina iniziale (`src/crm/today.ts`) dice cosa fare: attività di oggi, in
 ritardo e dei prossimi 7 giorni, contatti non sentiti da più di 21 giorni e
-trattative che richiedono attenzione. Ogni trattativa compare una volta sola, con
+trattative che richiedono attenzione, oltre agli appuntamenti. Ogni trattativa compare una volta sola, con
 tutti i motivi. Il commerciale scelto resta salvato in `salesflow-oggi-commerciale`.
-Gli appuntamenti con giorno e ora non esistono ancora nei dati.
 
 Le soglie si cambiano da questa pagina e stanno nella chiave
 `salesflow-soglie-inattivita`:
@@ -145,7 +145,29 @@ Le soglie si cambiano da questa pagina e stanno nella chiave
 - Da troppo tempo nella stessa fase: più di 30 giorni.
 - Chiusura prevista superata: ancora aperta dopo la data prevista.
 - In chiusura: data prevista entro 14 giorni.
-- Da pianificare: nessuna attività futura registrata.
+- Da pianificare: nessuna attività da fare e nessun appuntamento in programma.
+
+## Appuntamenti
+
+Un appuntamento (`src/crm/appointments.ts`) ha titolo, data, ora, contatto e
+commerciale responsabile; azienda, trattativa, durata, luogo e note sono
+facoltativi. Si crea da Oggi, dal contatto o dalla trattativa.
+
+- Azienda e commerciale vengono proposti dalla trattativa o dal contatto. Dopo il
+  salvataggio restano quelli scelti, anche se il contatto cambia.
+- Può essere programmato, svolto o annullato. Quelli passati ancora programmati
+  compaiono in Oggi come "Da aggiornare".
+- Segnarlo svolto aggiorna la data di ultimo contatto, mai all'indietro, ed è
+  possibile solo da quel giorno in poi.
+- Non cambia mai la fase della trattativa. Quando è programmato vale come prossima
+  attività e quando è svolto come ultima attività, anche per punteggio e
+  trattative ferme.
+- Se la trattativa cambia contatto, quelli programmati la seguono.
+- Le attività già presenti restano attività. L'app non invia inviti e non è
+  collegata ad alcun calendario.
+
+I dati salvati o esportati prima degli appuntamenti si leggono normalmente:
+l'elenco parte vuoto.
 
 ## Dati precedenti
 

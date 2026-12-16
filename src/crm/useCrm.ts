@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type {
   Activity,
+  Appointment,
   Company,
   Contact,
   CrmData,
@@ -92,6 +93,12 @@ export function useCrm() {
       commit((data) => store.saveActivity(data, activity)),
     deleteActivity: (id: string) =>
       commit((data) => store.deleteActivity(data, id)),
+    saveAppointment: (appointment: Appointment) =>
+      commit((data) => store.saveAppointment(data, appointment)),
+    undoHeld: (appointment: Appointment, lastContact: string) =>
+      commit((data) => store.undoHeld(data, appointment, lastContact)),
+    deleteAppointment: (id: string) =>
+      commit((data) => store.deleteAppointment(data, id)),
     saveDraft: (draft: EmailDraft) =>
       commit((data) => store.saveDraft(data, draft)),
     deleteDraft: (id: string) => commit((data) => store.deleteDraft(data, id)),

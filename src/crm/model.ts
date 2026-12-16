@@ -150,6 +150,30 @@ export type Activity = {
   assignment?: { from: string; to: string }
 }
 
+/**
+ * Incontro o riunione con un orario. Azienda e responsabile sono quelli scelti
+ * per l'appuntamento: non seguono i cambi successivi del contatto.
+ */
+export type Appointment = {
+  id: string
+  title: string
+  date: string
+  /** Ora locale HH:MM */
+  time: string
+  /** Durata in minuti; null se non indicata */
+  minutes: number | null
+  contactId: string
+  companyId: string | null
+  opportunityId: string | null
+  ownerId: string | null
+  /** Luogo o modalità, per esempio "In sede" o "Videochiamata" */
+  place: string
+  notes: string
+  status: 'programmato' | 'svolto' | 'annullato'
+  /** Giorno in cui è stato registrato; null se non si sa */
+  createdOn: string | null
+}
+
 export type EmailDraft = {
   id: string
   contactId: string
@@ -168,6 +192,7 @@ export type CrmData = {
   contacts: Contact[]
   opportunities: Opportunity[]
   activities: Activity[]
+  appointments: Appointment[]
   drafts: EmailDraft[]
 }
 
@@ -328,6 +353,31 @@ export function lastActivity(activities: Activity[]): Activity | undefined {
       (item) => item.status === 'completata' && item.type !== 'assegnazione',
     )
     .sort((a, b) => activityDay(b).localeCompare(activityDay(a)))[0]
+}
+
+type Step = { title: string; date: string }
+
+/** Prossimo impegno di una trattativa: attività da fare o appuntamento. */
+export function nextStep(data: CrmData, id: string): Step | undefined {
+  const activity = nextActivity(activitiesOfOpportunity(data, id))
+  const appointments = data.appointments.filter(
+    (item) => item.opportunityId === id && item.status === 'programmato',
+  )
+  return [...(activity ? [activity] : []), ...appointments]
+    .map(({ title, date }) => ({ title, date }))
+    .sort((a, b) => a.date.localeCompare(b.date))[0]
+}
+
+/** Ultima attività o ultimo appuntamento svolto di una trattativa. */
+export function lastStep(data: CrmData, id: string): Step | undefined {
+  const activity = lastActivity(activitiesOfOpportunity(data, id))
+  const appointments = data.appointments.filter(
+    (item) => item.opportunityId === id && item.status === 'svolto',
+  )
+  return [
+    ...(activity ? [{ title: activity.title, date: activityDay(activity) }] : []),
+    ...appointments.map(({ title, date }) => ({ title, date })),
+  ].sort((a, b) => b.date.localeCompare(a.date))[0]
 }
 
 export function daysBetween(from: string, to: string) {

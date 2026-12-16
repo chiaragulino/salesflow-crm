@@ -9,11 +9,13 @@ import {
   formatDate,
   isLate,
   isOpen,
+  lastStep,
   nextActivity,
+  nextStep,
   totalValue,
   withStage,
 } from '../src/crm/model.ts'
-import type { Activity, CrmData, Opportunity } from '../src/crm/model.ts'
+import type { Activity, Appointment, CrmData, Opportunity } from '../src/crm/model.ts'
 import {
   bottlenecks,
   defaultThresholds,
@@ -1030,6 +1032,7 @@ test("prima di unire si vede cosa si sposta e cosa si perde", () => {
   assert.deepEqual(mergePreview(data, nordest, officine), {
     contacts: 1,
     opportunities: 3,
+    appointments: 0,
     discarded: ['name', 'industry', 'location'],
   })
   // I campi vuoti dell'azienda che resta si completano: lì non si perde nulla.
@@ -1111,4 +1114,116 @@ test("se il ripristino non si salva, la copia dell'unione resta", () => {
   assert.equal(reopened.lastMerge(), null)
   assert.equal(reopened.undoMerge(), false)
   assert.equal(reopened.current().companies.length, 12)
+})
+
+const meeting = (changes: Partial<Appointment> = {}): Appointment => ({
+  id: 'ap1', title: 'Presentazione', date: dateFromToday(2), time: '10:30', minutes: 60, contactId: 'c3', companyId: 'az-c3', opportunityId: 'd3', ownerId: 's2', place: 'In sede', notes: 'Portare il listino', status: 'programmato', createdOn: dateFromToday(0), ...changes,
+})
+
+test('gli appuntamenti si salvano, si rileggono e si esportano identici; i dati di prima partono vuoti', () => {
+  const storage = fakeStorage()
+  const session = openSession(storage)
+  session.update((data) => store.saveAppointment(data, meeting()))
+  assert.deepEqual(openData(storage), { data: session.current(), repairs: [] })
+  assert.deepEqual(readBackup(writeBackup(session.current())), { data: session.current(), repairs: [] })
+
+  // Dati e file salvati prima degli appuntamenti: nessuna segnalazione, resto identico.
+  const { appointments, ...before } = createDemoData()
+  assert.deepEqual(appointments, [])
+  const old = readBackup(JSON.stringify({ app: 'salesflow-ai', version: 3, data: before }))
+  assert.deepEqual(old, { data: { ...before, appointments: [] }, repairs: [] })
+})
+
+test('un appuntamento non cambia la fase; svolto aggiorna l\'ultimo contatto, mai all\'indietro', () => {
+  const start = createDemoData()
+  const stage = get(start, 'd3').stage
+  const last = contactOf(start, 'c3').lastContact
+  let data = store.saveAppointment(start, meeting())
+  assert.equal(contactOf(data, 'c3').lastContact, last)
+  assert.equal(nextStep(data, 'd3')?.title, 'Presentazione')
+  assert.deepEqual(data.opportunities, start.opportunities)
+  assert.deepEqual(data.activities, start.activities)
+
+  const held = meeting({ date: dateFromToday(0), status: 'svolto' })
+  data = store.saveAppointment(data, held)
+  assert.equal(contactOf(data, 'c3').lastContact, dateFromToday(0))
+  assert.equal(lastStep(data, 'd3')?.title, 'Presentazione')
+  assert.equal(idleDays(data, get(data, 'd3')), 0)
+  assert.equal(get(data, 'd3').stage, stage)
+  data = store.undoHeld(data, { ...held, status: 'programmato' }, last)
+  assert.equal(contactOf(data, 'c3').lastContact, last)
+  assert.equal(data.appointments[0].status, 'programmato')
+
+  data = store.saveAppointment(start, meeting({ date: dateFromToday(-300), status: 'svolto' }))
+  assert.equal(contactOf(data, 'c3').lastContact, last)
+  data = store.saveAppointment(start, meeting({ status: 'annullato' }))
+  assert.equal(nextStep(data, 'd3'), undefined)
+  assert.equal(store.saveAppointment(start, meeting({ contactId: 'inesistente' })), start)
+})
+
+test('Oggi: appuntamenti in ordine di giorno e ora, per il loro responsabile', () => {
+  let data = createDemoData()
+  const at = (id: string, day: number, time: string, changes: Partial<Appointment> = {}) =>
+    meeting({ id, date: dateFromToday(day), time, ...changes })
+  for (const item of [
+    at('sera', 0, '18:00'), at('mattina', 0, '09:00'), at('ieri', -1, '09:00'), at('settimo', 7, '09:00'), at('ottavo', 8, '09:00'),
+    at('svolto', 0, '08:00', { status: 'svolto' }), at('annullato', 0, '08:00', { status: 'annullato' }), at('altrui', 0, '07:00', { ownerId: 's1' }),
+  ]) data = store.saveAppointment(data, item)
+  const ids = (owner: string) => {
+    const view = todayView(data, owner, defaultThresholds).appointments
+    return [view.today, view.toUpdate, view.upcoming, view.later].map((list) => list.map((item) => item.id))
+  }
+  assert.deepEqual(ids('s2'), [['mattina', 'sera'], ['ieri'], ['settimo'], ['ottavo']])
+  assert.deepEqual(ids(ALL_OWNERS)[0], ['altrui', 'mattina', 'sera'])
+  // Con un appuntamento in programma la trattativa non è più da pianificare.
+  const view = todayView(data, ALL_OWNERS, defaultThresholds)
+  assert.ok(!view.attention.some((item) => item.deal.id === 'd3'))
+})
+
+test('Report: appuntamenti fissati e svolti del periodo, n.d. filtrando per fase', () => {
+  const start = createDemoData()
+  const week = { ...noFilters, period: currentPeriod('settimana') }
+  let data = start
+  for (const item of [
+    meeting({ id: 'a' }), meeting({ id: 'b', status: 'annullato' }),
+    meeting({ id: 'c', status: 'svolto', date: dateFromToday(0), createdOn: dateFromToday(-30), ownerId: 's1' }),
+  ]) data = store.saveAppointment(data, item)
+  const { booked, held, ...rest } = reportMetrics(data, week)
+  assert.deepEqual([booked, held], [2, 1])
+  assert.deepEqual([reportMetrics(data, { ...week, owner: 's1' }).booked, reportMetrics(data, { ...week, owner: 's1' }).held], [0, 1])
+  assert.equal(reportMetrics(data, { ...week, stage: 'negoziazione' }).booked, null)
+  // Gli altri indicatori non cambiano.
+  const { booked: _booked, held: _held, ...before } = reportMetrics(start, week)
+  assert.deepEqual(rest, before)
+})
+
+test('gli appuntamenti restano collegati quando si unisce, si sposta, si archivia o si elimina', () => {
+  let data = store.saveAppointment(createDemoData(), meeting())
+  data = store.mergeCompanies(data, 'az-c3', 'az-c1')
+  assert.equal(data.appointments[0].companyId, 'az-c1')
+
+  data = store.saveOpportunity(data, { ...get(data, 'd3'), contactId: 'c7', companyId: 'az-c7' }, null)
+  assert.deepEqual([data.appointments[0].contactId, data.appointments[0].companyId], ['c7', 'az-c7'])
+
+  data = store.deleteOpportunity(data, 'd3')
+  assert.equal(data.appointments[0].opportunityId, null)
+
+  // Un contatto nuovo con un appuntamento da svolgere non si elimina né si archivia.
+  data = store.saveContact(data, { ...contactOf(data, 'c1'), id: 'nuovo', companyId: null })
+  data = store.saveAppointment(data, meeting({ id: 'ap2', contactId: 'nuovo', opportunityId: null, companyId: null }))
+  assert.equal(store.deleteContact(data, 'nuovo'), data)
+  assert.equal(store.archiveContact(data, 'nuovo', true), data)
+  data = store.saveAppointment(data, meeting({ id: 'ap2', contactId: 'nuovo', opportunityId: null, companyId: null, status: 'annullato' }))
+  assert.ok(contactOf(store.archiveContact(data, 'nuovo', true), 'nuovo').archivedOn)
+})
+
+test('un appuntamento rovinato si legge lo stesso e viene segnalato', () => {
+  const broken = { ...createDemoData(), appointments: [{ ...meeting(), date: '2026-13-40', time: '25:00', minutes: 'x', status: 'boh', ownerId: 'sparito', opportunityId: 'sparita' }, 'rotto'] }
+  const read = readBackup(JSON.stringify({ app: 'salesflow-ai', version: 3, data: broken }))
+  assert.ok('data' in read)
+  const [item] = read.data.appointments
+  assert.equal(read.data.appointments.length, 1)
+  assert.deepEqual([item.date, item.time, item.minutes, item.status, item.ownerId, item.opportunityId], ['', '', null, 'programmato', null, null])
+  assert.ok(read.repairs.length >= 5)
+  assert.deepEqual(todayView(read.data, ALL_OWNERS, defaultThresholds).appointments.toUpdate, [item])
 })

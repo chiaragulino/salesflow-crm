@@ -17,6 +17,7 @@ function Contents({ data }: { data: CrmData }) {
     ['Contatti', data.contacts.length],
     ['Trattative', data.opportunities.length],
     ['Attività', data.activities.length],
+    ['Appuntamenti', data.appointments.length],
     ['Bozze email', data.drafts.length],
     ['Commerciali', data.salespeople.length],
   ]

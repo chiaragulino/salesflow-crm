@@ -637,7 +637,7 @@ dialog h2 {
 
 /* Otto indicatori: due righe complete da quattro. */
 .report-stats {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 main > .report-panels {
@@ -680,7 +680,18 @@ tr.current td {
   color: var(--warning);
 }
 
-h2 + .agenda-group {
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card-head h2 {
+  margin: 0;
+}
+
+:is(h2, .card-head) + .agenda-group {
   margin-top: 12px;
 }
 

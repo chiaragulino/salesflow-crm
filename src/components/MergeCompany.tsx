@@ -29,7 +29,7 @@ export function MergeCompany({
   onMerged: () => void
 }) {
   const [failed, setFailed] = useState(false)
-  const { contacts, opportunities, discarded } = mergePreview(crm, from, into)
+  const { contacts, opportunities, appointments, discarded } = mergePreview(crm, from, into)
   const show = (field: keyof typeof labels, company: Company) =>
     field === 'ownerId' ? ownerName(crm.salespeople, company.ownerId) : company[field]
 
@@ -44,7 +44,8 @@ export function MergeCompany({
             <div>
               <p>
                 "{from.name}" verrà unita a "{into.name}". Passano a "{into.name}":
-                contatti {contacts}, trattative {opportunities}.
+                contatti {contacts}, trattative {opportunities}, appuntamenti{' '}
+                {appointments}.
               </p>
               <p>Dati di "{from.name}" che non verranno tenuti:</p>
               <ul>

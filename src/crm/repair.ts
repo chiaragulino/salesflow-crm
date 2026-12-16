@@ -83,7 +83,8 @@ export function repair(raw: Raw, note: Note): Raw {
     }
   }
 
-  const archived = (value: unknown) => (isDate(value) ? value : null)
+  /** Giorno facoltativo: null se manca o non si legge. */
+  const optionalDay = (value: unknown) => (isDate(value) ? value : null)
   /** Prima della versione 3 l'azienda era un testo: la converte storage.ts. */
   const hasCompanies = raw.companies !== undefined || raw.version !== undefined
   const companies = records('companies', 'Aziende').map((item): Company => {
@@ -100,7 +101,7 @@ export function repair(raw: Raw, note: Note): Raw {
       website: text(item.website),
       linkedin: text(item.linkedin),
       ownerId: typeof item.ownerId === 'string' ? item.ownerId : null,
-      archivedOn: archived(item.archivedOn),
+      archivedOn: optionalDay(item.archivedOn),
     }
   })
 
@@ -135,7 +136,7 @@ export function repair(raw: Raw, note: Note): Raw {
       phone: text(item.phone),
       lastContact: date(item.lastContact, where, 'data di ultimo contatto'),
       linkedin: text(item.linkedin),
-      archivedOn: archived(item.archivedOn),
+      archivedOn: optionalDay(item.archivedOn),
     }
   })
 
@@ -243,6 +244,34 @@ export function repair(raw: Raw, note: Note): Raw {
     return fixed
   })
 
+  // Assenti nei dati salvati prima che esistessero: l'elenco parte vuoto.
+  const appointments = records('appointments', 'Appuntamenti').map((item) => {
+    const title = required(item.title, 'Appuntamento da completare', 'Appuntamento', 'titolo')
+    const where = `Appuntamento "${title}"`
+    checkOwner(item, where)
+    const status = ['programmato', 'svolto', 'annullato'].includes(item.status as string)
+      ? item.status
+      : 'programmato'
+    if (status !== item.status) note(`${where}: stato non valido, impostato Programmato`)
+    const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(text(item.time)) ? text(item.time) : ''
+    if (time !== item.time) note(`${where}: ora da completare`)
+    return {
+      ...item,
+      ...links(item, where),
+      ...company(item, where),
+      title,
+      date: date(item.date, where, 'data'),
+      time,
+      minutes:
+        Number.isFinite(item.minutes) && (item.minutes as number) > 0 ? item.minutes : null,
+      ownerId: typeof item.ownerId === 'string' ? item.ownerId : null,
+      place: text(item.place),
+      notes: text(item.notes),
+      status,
+      createdOn: optionalDay(item.createdOn),
+    }
+  })
+
   const drafts = records('drafts', 'Bozze email').map((item) => {
     const where = `Bozza "${text(item.subject) || 'Senza oggetto'}"`
     const saved = text(item.updatedAt)
@@ -263,6 +292,7 @@ export function repair(raw: Raw, note: Note): Raw {
     contacts,
     opportunities,
     activities,
+    appointments,
     drafts,
   }
 }

@@ -174,6 +174,7 @@ export function createDemoData(): CrmData {
     contacts,
     opportunities: demoOpportunities(contacts),
     activities: demoActivities(),
+    appointments: [],
     drafts: [],
   }
 }

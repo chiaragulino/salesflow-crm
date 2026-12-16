@@ -2,15 +2,15 @@ import { bottlenecks, formatDays } from './analytics.ts'
 import type { Thresholds } from './analytics.ts'
 import {
   STALE_CONTACT_DAYS,
-  activitiesOfOpportunity,
   dateFromToday,
   daysSince,
   formatDate,
   isClosingSoon,
   isOpen,
-  nextActivity,
+  nextStep,
   stageInfo,
 } from './model.ts'
+import { agenda } from './appointments.ts'
 import type { CrmData, Opportunity } from './model.ts'
 import { matchesOwner } from './owners.ts'
 
@@ -69,7 +69,7 @@ export function todayView(data: CrmData, owner: string, thresholds: Thresholds) 
     const stuck = row(longInStage, deal)
     const overdue = row(late, deal)
     const closing = isClosingSoon(deal)
-    const unplanned = !nextActivity(activitiesOfOpportunity(data, deal.id))
+    const unplanned = !nextStep(data, deal.id)
     const noDates = row(unknown, deal)
     const days = -daysSince(deal.expectedClose)
     const reasons = [
@@ -100,6 +100,7 @@ export function todayView(data: CrmData, owner: string, thresholds: Thresholds) 
     overdue: planned.filter((item) => item.date < today),
     upcoming: planned.filter((item) => item.date > today && item.date <= lastDay),
     later: planned.filter((item) => item.date > lastDay),
+    appointments: agenda(data, owner, UPCOMING_DAYS),
     /** Non sentiti da troppo tempo, dal più lontano */
     toCall: contacts
       .filter((item) => daysSince(item.lastContact) > STALE_CONTACT_DAYS)

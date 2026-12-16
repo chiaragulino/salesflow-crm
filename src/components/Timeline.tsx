@@ -1,46 +1,134 @@
-import { activityDay, dateFromToday, formatDate, stageInfo } from '../crm/model.ts'
-import type { Activity } from '../crm/model.ts'
+import { useState } from 'react'
+import { formatWhen } from '../crm/appointments.ts'
+import { activityDay, dateFromToday, formatDate, ownerName, stageInfo } from '../crm/model.ts'
+import type { Activity, Appointment } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
+import { AppointmentDialog } from './AppointmentDialog.tsx'
 import { ConfirmButton } from './ConfirmButton.tsx'
 
-/** Attività da fare in alto, poi lo storico dalla più recente. */
+/** Attività da fare e appuntamenti in programma in alto, poi lo storico dalla più recente. */
 export function Timeline({
   activities,
+  appointments,
+  newFor,
   crm,
   showContact = false,
 }: {
   activities: Activity[]
+  appointments: Appointment[]
+  /** Contatto e trattativa di un nuovo appuntamento; senza, non se ne creano */
+  newFor?: { contactId: string; opportunityId?: string }
   crm: Crm
   /** Per le schede che riuniscono più contatti */
   showContact?: boolean
 }) {
-  const planned = activities
-    .filter((item) => item.status === 'pianificata')
-    .sort((a, b) => a.date.localeCompare(b.date))
-  const done = activities
-    .filter((item) => item.status === 'completata')
+  // Id dell'appuntamento aperto, oppure 'new'
+  const [opened, setOpened] = useState<string | null>(null)
+
+  const entries = [
+    ...activities.map((item) => ({
+      id: item.id,
+      planned: item.status === 'pianificata',
+      when: item.status === 'pianificata' ? item.date : activityDay(item),
+      content: (
+        <TimelineItem key={item.id} activity={item} crm={crm} showContact={showContact} />
+      ),
+    })),
+    ...appointments.map((item) => ({
+      id: item.id,
+      planned: item.status === 'programmato',
+      when: `${item.date} ${item.time}`,
+      content: (
+        <AppointmentItem
+          key={item.id}
+          appointment={item}
+          crm={crm}
+          showContact={showContact}
+          onOpen={() => setOpened(item.id)}
+        />
+      ),
+    })),
+  ]
+  const planned = entries
+    .filter((item) => item.planned)
+    .sort((a, b) => a.when.localeCompare(b.when))
+  const done = entries
+    .filter((item) => !item.planned)
     // A parità di data viene prima l'ultima registrata.
     .reverse()
-    .sort((a, b) => activityDay(b).localeCompare(activityDay(a)))
+    .sort((a, b) => b.when.localeCompare(a.when))
 
   return (
     <section className="detail">
       <h3>Timeline</h3>
-      {activities.length === 0 ? (
-        <p>Nessuna chiamata o attività registrata.</p>
+      {newFor && (
+        <div className="item-actions">
+          <button type="button" onClick={() => setOpened('new')}>
+            Nuovo appuntamento
+          </button>
+        </div>
+      )}
+      {entries.length === 0 ? (
+        <p>Nessuna chiamata, attività o appuntamento registrati.</p>
       ) : (
         <ul>
-          {[...planned, ...done].map((item) => (
-            <TimelineItem
-              key={item.id}
-              activity={item}
-              crm={crm}
-              showContact={showContact}
-            />
-          ))}
+          {[...planned, ...done].map((item) => item.content)}
         </ul>
       )}
+      {opened && (
+        <AppointmentDialog
+          key={opened}
+          appointment={appointments.find((item) => item.id === opened)}
+          contactId={newFor?.contactId}
+          opportunityId={newFor?.opportunityId}
+          crm={crm}
+          onClose={() => setOpened(null)}
+        />
+      )}
     </section>
+  )
+}
+
+const appointmentLabels = {
+  programmato: 'Appuntamento',
+  svolto: 'Appuntamento svolto',
+  annullato: 'Appuntamento annullato',
+}
+
+function AppointmentItem({
+  appointment,
+  crm,
+  showContact,
+  onOpen,
+}: {
+  appointment: Appointment
+  crm: Crm
+  showContact: boolean
+  onOpen: () => void
+}) {
+  const { status, date, place, notes } = appointment
+  const late = status === 'programmato' && date < dateFromToday(0)
+  const deal = crm.opportunities.find((item) => item.id === appointment.opportunityId)
+  return (
+    <li>
+      <button type="button" className="link" onClick={onOpen}>
+        {appointment.title}
+      </button>
+      <p className={late ? 'late' : undefined}>
+        {[
+          `${appointmentLabels[status]}: ${formatWhen(appointment)}`,
+          place,
+          showContact &&
+            crm.contacts.find((item) => item.id === appointment.contactId)?.name,
+          deal?.title,
+        ]
+          .filter(Boolean)
+          .join(', ')}
+        {late && '. Da aggiornare: indica se si è svolto'}
+      </p>
+      <p>Responsabile: {ownerName(crm.salespeople, appointment.ownerId)}</p>
+      {notes && <p>{notes}</p>}
+    </li>
   )
 }
 

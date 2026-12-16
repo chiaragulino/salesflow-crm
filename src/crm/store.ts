@@ -17,6 +17,7 @@ import {
 } from './model.ts'
 import type {
   Activity,
+  Appointment,
   Company,
   Contact,
   CrmData,
@@ -59,14 +60,14 @@ function assignmentEntry(
 }
 
 /**
- * Chi ha di nuovo trattative aperte o attività da fare non resta archiviato, e
+ * Chi ha di nuovo trattative aperte, attività o appuntamenti da svolgere non resta archiviato, e
  * nemmeno l'azienda che ha un contatto attivo.
  */
 function reactivate(data: CrmData): CrmData {
   const contacts = data.contacts.map((item) => {
     if (item.archivedOn === null) return item
-    const { open, planned } = pendingOfContact(data, item.id)
-    return open + planned > 0 ? { ...item, archivedOn: null } : item
+    const { open, planned, meetings } = pendingOfContact(data, item.id)
+    return open + planned + meetings > 0 ? { ...item, archivedOn: null } : item
   })
   const next = { ...data, contacts }
   return {
@@ -74,7 +75,7 @@ function reactivate(data: CrmData): CrmData {
     companies: data.companies.map((item) => {
       if (item.archivedOn === null) return item
       const pending = pendingOfCompany(next, item.id)
-      return pending.contacts + pending.open > 0
+      return pending.contacts + pending.open + pending.meetings > 0
         ? { ...item, archivedOn: null }
         : item
     }),
@@ -85,9 +86,9 @@ export function saveCompany(data: CrmData, company: Company): CrmData {
   return { ...data, companies: upsert(data.companies, company) }
 }
 
-/** Solo se nessun contatto e nessuna trattativa la usano. */
+/** Solo se nessun contatto, trattativa o appuntamento la usa. */
 export function deleteCompany(data: CrmData, id: string): CrmData {
-  const used = [...data.contacts, ...data.opportunities].some(
+  const used = [...data.contacts, ...data.opportunities, ...data.appointments].some(
     (item) => item.companyId === id,
   )
   return used
@@ -96,8 +97,8 @@ export function deleteCompany(data: CrmData, id: string): CrmData {
 }
 
 /**
- * Unisce un doppione: contatti e trattative passano a "into", che completa i
- * campi vuoti con quelli dell'altra. Nessun contatto o trattativa si perde.
+ * Unisce un doppione: contatti, trattative e appuntamenti passano a "into", che completa i
+ * campi vuoti con quelli dell'altra. Nessuno di loro si perde.
  */
 export function mergeCompanies(data: CrmData, fromId: string, intoId: string): CrmData {
   const from = data.companies.find((item) => item.id === fromId)
@@ -113,6 +114,7 @@ export function mergeCompanies(data: CrmData, fromId: string, intoId: string): C
       .map((item) => (item.id === intoId ? merged : item)),
     contacts: data.contacts.map(move),
     opportunities: data.opportunities.map(move),
+    appointments: data.appointments.map(move),
   })
 }
 
@@ -130,14 +132,14 @@ function setArchived<T extends { id: string; archivedOn: string | null }>(
 
 /** Archivia o riattiva; non archivia se ci sono ancora cose da concludere. */
 export function archiveContact(data: CrmData, id: string, archive: boolean): CrmData {
-  const { open, planned } = pendingOfContact(data, id)
-  if (archive && open + planned > 0) return data
+  const { open, planned, meetings } = pendingOfContact(data, id)
+  if (archive && open + planned + meetings > 0) return data
   return reactivate({ ...data, contacts: setArchived(data.contacts, id, archive) })
 }
 
 export function archiveCompany(data: CrmData, id: string, archive: boolean): CrmData {
-  const { contacts, open } = pendingOfCompany(data, id)
-  if (archive && contacts + open > 0) return data
+  const { contacts, open, meetings } = pendingOfCompany(data, id)
+  if (archive && contacts + open + meetings > 0) return data
   return { ...data, companies: setArchived(data.companies, id, archive) }
 }
 
@@ -211,7 +213,7 @@ export function saveSalesperson(
 }
 
 /**
- * Elimina il contatto e le sue bozze. Se ha trattative o attività non fa nulla:
+ * Elimina il contatto e le sue bozze. Se ha uno storico non fa nulla:
  * cancellarle toglierebbe vendite già registrate, quindi si può solo archiviare.
  */
 export function deleteContact(data: CrmData, id: string): CrmData {
@@ -272,6 +274,14 @@ export function saveOpportunity(
     ...data,
     opportunities: upsert(data.opportunities, item),
     activities,
+    // Anche gli appuntamenti da svolgere seguono il nuovo contatto.
+    appointments: data.appointments.map((other) =>
+      other.opportunityId === item.id &&
+      other.status === 'programmato' &&
+      other.contactId !== item.contactId
+        ? { ...other, contactId: item.contactId, companyId: item.companyId }
+        : other,
+    ),
   })
 }
 
@@ -292,7 +302,7 @@ export function changeStage(
   })
 }
 
-/** Attività e bozze restano nel contatto, senza più la trattativa. */
+/** Attività, appuntamenti e bozze restano nel contatto, senza più la trattativa. */
 export function deleteOpportunity(data: CrmData, id: string): CrmData {
   const detach = <T extends { opportunityId: string | null }>(item: T): T =>
     item.opportunityId === id ? { ...item, opportunityId: null } : item
@@ -300,6 +310,7 @@ export function deleteOpportunity(data: CrmData, id: string): CrmData {
     ...data,
     opportunities: data.opportunities.filter((item) => item.id !== id),
     activities: data.activities.map(detach),
+    appointments: data.appointments.map(detach),
     drafts: data.drafts.map(detach),
   }
 }
@@ -335,6 +346,53 @@ export function deleteActivity(data: CrmData, id: string): CrmData {
   return {
     ...data,
     activities: data.activities.filter((activity) => activity.id !== id),
+  }
+}
+
+/**
+ * Un appuntamento svolto aggiorna l'ultimo contatto, mai all'indietro. Non
+ * cambia la fase della trattativa. Senza un contatto esistente non salva nulla.
+ */
+export function saveAppointment(data: CrmData, appointment: Appointment): CrmData {
+  if (!data.contacts.some((item) => item.id === appointment.contactId)) return data
+  const today = dateFromToday(0)
+  const day = appointment.date < today ? appointment.date : today
+  return reactivate({
+    ...data,
+    appointments: upsert(data.appointments, appointment),
+    contacts: data.contacts.map((contact) =>
+      appointment.status === 'svolto' &&
+      contact.id === appointment.contactId &&
+      contact.lastContact < day
+        ? { ...contact, lastContact: day }
+        : contact,
+    ),
+  })
+}
+
+/**
+ * Annulla "svolto" appena segnato: l'ultimo contatto torna a `lastContact`, a
+ * meno che nel frattempo sia stato aggiornato da altro.
+ */
+export function undoHeld(
+  data: CrmData,
+  appointment: Appointment,
+  lastContact: string,
+): CrmData {
+  return {
+    ...saveAppointment(data, appointment),
+    contacts: data.contacts.map((contact) =>
+      contact.id === appointment.contactId && contact.lastContact === appointment.date
+        ? { ...contact, lastContact }
+        : contact,
+    ),
+  }
+}
+
+export function deleteAppointment(data: CrmData, id: string): CrmData {
+  return {
+    ...data,
+    appointments: data.appointments.filter((item) => item.id !== id),
   }
 }
 

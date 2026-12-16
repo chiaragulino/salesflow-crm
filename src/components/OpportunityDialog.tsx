@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import {
   activitiesOfOpportunity,
-  activityDay,
   dateFromToday,
   daysInStage,
   formatDate,
   formatEuro,
   isOpen,
-  lastActivity,
+  lastStep,
   nextActivity,
   ownerName,
   stageInfo,
@@ -16,7 +15,7 @@ import {
   withStage,
 } from '../crm/model.ts'
 import { formatDays } from '../crm/analytics.ts'
-import type { Activity, Opportunity, Stage } from '../crm/model.ts'
+import type { Opportunity, Stage } from '../crm/model.ts'
 import { scoreOpportunity } from '../crm/scoring.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { ContactOptions } from './CompanyField.tsx'
@@ -109,7 +108,7 @@ export function OpportunityDialog({
         opportunity && !isOpen(opportunity)
           ? ' e il suo valore uscirà dai risultati del Report'
           : ''
-      }. Il contatto, le attività e le bozze collegate restano.`}
+      }. Il contatto, le attività, gli appuntamenti e le bozze collegate restano.`}
       onSave={(values) =>
         crm.saveOpportunity(
           {
@@ -138,7 +137,7 @@ export function OpportunityDialog({
       details={
         opportunity && (
           <>
-            <Summary opportunity={opportunity} activities={activities} />
+            <Summary opportunity={opportunity} crm={crm} />
             {score ? (
               <ScoreDetails score={score} />
             ) : (
@@ -146,7 +145,17 @@ export function OpportunityDialog({
                 Trattativa chiusa: il punteggio si calcola solo su quelle aperte.
               </p>
             )}
-            <Timeline activities={activities} crm={crm} />
+            <Timeline
+              activities={activities}
+              appointments={crm.appointments.filter(
+                (item) => item.opportunityId === opportunity.id,
+              )}
+              newFor={{
+                contactId: opportunity.contactId,
+                opportunityId: opportunity.id,
+              }}
+              crm={crm}
+            />
           </>
         )
       }
@@ -350,15 +359,15 @@ export function OpportunityDialog({
   )
 }
 
-/** Dati ricavati, non modificabili: nascono da attività e cambi di fase. */
+/** Dati ricavati, non modificabili: nascono da attività, appuntamenti e fasi. */
 function Summary({
   opportunity,
-  activities,
+  crm,
 }: {
   opportunity: Opportunity
-  activities: Activity[]
+  crm: Crm
 }) {
-  const last = lastActivity(activities)
+  const last = lastStep(crm, opportunity.id)
   const days = daysInStage(opportunity)
   return (
     <section className="detail">
@@ -367,7 +376,7 @@ function Summary({
         <dt>Ultima attività</dt>
         <dd>
           {last
-            ? `${last.title}, ${formatDate(activityDay(last))}`
+            ? `${last.title}, ${formatDate(last.date)}`
             : 'Nessuna attività svolta'}
         </dd>
         {isOpen(opportunity) && (

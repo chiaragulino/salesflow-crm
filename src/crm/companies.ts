@@ -81,6 +81,7 @@ export function companyData(data: CrmData, id: string) {
           ? byDeal.get(item.opportunityId)
           : byContact.get(item.contactId)) === id,
     ),
+    appointments: data.appointments.filter((item) => item.companyId === id),
   }
 }
 
@@ -91,21 +92,26 @@ export function pendingOfContact(data: CrmData, id: string) {
     planned: data.activities.filter(
       (item) => item.contactId === id && item.status === 'pianificata',
     ).length,
+    meetings: data.appointments.filter(
+      (item) => item.contactId === id && item.status === 'programmato',
+    ).length,
   }
 }
 
 export function pendingOfCompany(data: CrmData, id: string) {
-  const { contacts, opportunities } = companyData(data, id)
+  const { contacts, opportunities, appointments } = companyData(data, id)
   return {
     contacts: contacts.filter((item) => item.archivedOn === null).length,
     open: opportunities.filter(isOpen).length,
+    meetings: appointments.filter((item) => item.status === 'programmato').length,
   }
 }
 
-/** Un contatto con trattative o attività ha uno storico: si archivia soltanto. */
+/** Un contatto con trattative, attività o appuntamenti ha uno storico: si archivia soltanto. */
 export function hasHistory(data: CrmData, contactId: string) {
   return (
     data.opportunities.some((item) => item.contactId === contactId) ||
+    data.appointments.some((item) => item.contactId === contactId) ||
     data.activities.some(
       (item) => item.contactId === contactId && item.type !== 'assegnazione',
     )
@@ -154,6 +160,7 @@ export function mergePreview(data: CrmData, from: Company, into: Company) {
   return {
     contacts: data.contacts.filter(linked).length,
     opportunities: data.opportunities.filter(linked).length,
+    appointments: data.appointments.filter(linked).length,
     /** Campi di `from` che andranno persi */
     discarded: [
       'name' as const,

@@ -12,6 +12,7 @@ import {
 } from './model.ts'
 import type {
   Activity,
+  Appointment,
   Contact,
   CrmData,
   Opportunity,
@@ -154,10 +155,13 @@ function source(contact: Contact): Criterion {
   }
 }
 
-function planned(activities: Activity[]): Criterion {
-  const dates = activities
-    .filter((activity) => activity.status === 'pianificata')
-    .map((activity) => activity.date)
+/** Attività da fare e appuntamenti in programma tra quelli indicati. */
+function planned(activities: Activity[], appointments: Appointment[]): Criterion {
+  const dates = [
+    ...activities.filter((item) => item.status === 'pianificata'),
+    ...appointments.filter((item) => item.status === 'programmato'),
+  ]
+    .map((item) => item.date)
     .sort()
   const upcoming = dates.find((date) => date >= dateFromToday(0))
   const points = upcoming ? MAX_NEXT_ACTIVITY : dates.length > 0 ? 5 : 0
@@ -196,7 +200,10 @@ export function scoreContact(contact: Contact, data: CrmData): Score {
     value(open),
     progress(open),
     source(contact),
-    planned(data.activities.filter((item) => item.contactId === contact.id)),
+    planned(
+      data.activities.filter((item) => item.contactId === contact.id),
+      data.appointments.filter((item) => item.contactId === contact.id),
+    ),
   ])
 }
 
@@ -214,6 +221,9 @@ export function scoreOpportunity(
     value([opportunity]),
     progress([opportunity]),
     source(contact),
-    planned(activitiesOfOpportunity(data, opportunity.id)),
+    planned(
+      activitiesOfOpportunity(data, opportunity.id),
+      data.appointments.filter((item) => item.opportunityId === opportunity.id),
+    ),
   ])
 }

@@ -3,10 +3,9 @@ import { emailTypes, suggestNextActions, writeEmail } from '../crm/assistant.ts'
 import type { EmailType } from '../crm/assistant.ts'
 import { companyName } from '../crm/companies.ts'
 import {
-  activitiesOfOpportunity,
   formatDate,
   formatEuro,
-  nextActivity,
+  nextStep,
 } from '../crm/model.ts'
 import type { Contact, EmailDraft, Opportunity } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
@@ -150,9 +149,7 @@ export function Assistant({ crm }: { crm: Crm }) {
           ) : (
             <ul className="suggestions">
               {suggestions.map((item) => {
-                const planned = nextActivity(
-                  activitiesOfOpportunity(crm, item.opportunity.id),
-                )
+                const planned = nextStep(crm, item.opportunity.id)
                 return (
                   <li
                     key={item.opportunity.id}

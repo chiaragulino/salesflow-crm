@@ -40,7 +40,7 @@ export function AttentionRules({
           di fase, oppure troppi giorni nella stessa fase.
         </li>
         <li>In chiusura: data prevista entro {CLOSING_SOON_DAYS} giorni.</li>
-        <li>Da pianificare: nessuna attività futura registrata.</li>
+        <li>Da pianificare: nessuna attività da fare e nessun appuntamento in programma.</li>
         <li>
           Da richiamare: contatti non sentiti da più di {STALE_CONTACT_DAYS} giorni.
         </li>

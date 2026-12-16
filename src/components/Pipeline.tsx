@@ -1,13 +1,11 @@
 import { useState } from 'react'
 import {
-  activitiesOfOpportunity,
-  activityDay,
   formatDate,
   formatEuro,
   isLate,
   isOpen,
-  lastActivity,
-  nextActivity,
+  lastStep,
+  nextStep,
   ownerName,
   stages,
   totalValue,
@@ -104,9 +102,8 @@ export function Pipeline({ crm }: { crm: Crm }) {
               {deals.map((deal) => {
                 const late = isLate(deal)
                 const score = scoreOpportunity(deal, crm)
-                const activities = activitiesOfOpportunity(crm, deal.id)
-                const next = nextActivity(activities)
-                const last = lastActivity(activities)
+                const next = nextStep(crm, deal.id)
+                const last = lastStep(crm, deal.id)
                 return (
                   <article
                     key={deal.id}
@@ -143,7 +140,7 @@ export function Pipeline({ crm }: { crm: Crm }) {
                     {deal.lossReason && <p>Motivo: {deal.lossReason}</p>}
                     {last && (
                       <p>
-                        Ultima attività: {last.title}, {formatDate(activityDay(last))}
+                        Ultima attività: {last.title}, {formatDate(last.date)}
                       </p>
                     )}
                     {score && (

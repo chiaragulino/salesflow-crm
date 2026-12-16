@@ -44,8 +44,11 @@ export function CompanyDialog({
   const [opened, setOpened] = useState<Opened | null>(null)
   const [name, setName] = useState(company?.name ?? '')
 
-  const { contacts, opportunities, activities } = companyData(crm, company?.id ?? '')
-  const used = contacts.length + opportunities.length > 0
+  const { contacts, opportunities, activities, appointments } = companyData(
+    crm,
+    company?.id ?? '',
+  )
+  const used = contacts.length + opportunities.length + appointments.length > 0
   const similar = similarCompanies(crm.companies, name, company?.id)
 
   return (
@@ -54,7 +57,7 @@ export function CompanyDialog({
         title={company ? company.name : 'Nuova azienda'}
         onClose={onClose}
         onDelete={company && !used ? () => crm.deleteCompany(company.id) : undefined}
-        deleteWarning="L'azienda verrà eliminata. Non ha contatti né trattative."
+        deleteWarning="L'azienda verrà eliminata. Non ha contatti, trattative né appuntamenti."
         onSave={(values) =>
           crm.saveCompany({
             ...(company ?? newCompany(crypto.randomUUID(), '')),
@@ -170,7 +173,12 @@ export function CompanyDialog({
                   <p>Per creare una trattativa serve un contatto dell'azienda.</p>
                 )}
               </section>
-              <Timeline activities={activities} crm={crm} showContact />
+              <Timeline
+                activities={activities}
+                appointments={appointments}
+                crm={crm}
+                showContact
+              />
               <ArchiveSection
                 archivedOn={company.archivedOn}
                 blocked={companyBlock(crm, company.id)}
@@ -280,10 +288,11 @@ export function CompanyDialog({
 }
 
 function companyBlock(crm: Crm, id: string) {
-  const { contacts, open } = pendingOfCompany(crm, id)
+  const { contacts, open, meetings } = pendingOfCompany(crm, id)
   const parts = [
     contacts > 0 && `contatti attivi ${contacts}`,
     open > 0 && `trattative aperte ${open}`,
+    meetings > 0 && `appuntamenti da svolgere ${meetings}`,
   ].filter(Boolean)
   return parts.length > 0 ? parts.join(', ') : null
 }

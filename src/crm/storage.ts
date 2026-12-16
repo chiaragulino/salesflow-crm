@@ -9,6 +9,7 @@ import {
 import { findCompany, newCompany } from './companies.ts'
 import type {
   Activity,
+  Appointment,
   Company,
   Contact,
   CrmData,
@@ -194,6 +195,7 @@ function readRaw(stored: Raw, note: Note): CrmData | null {
     contacts: Contact[]
     opportunities: StoredOpportunity[]
     activities: Activity[]
+    appointments: Appointment[]
     drafts: EmailDraft[]
   }
   const salespeople: Salesperson[] = Array.isArray(raw.salespeople)
@@ -221,6 +223,7 @@ function readRaw(stored: Raw, note: Note): CrmData | null {
     Partial<StoredOpportunity>)[] = [
     ...raw.opportunities,
     ...raw.activities,
+    ...raw.appointments,
     ...raw.drafts,
   ]
   for (const item of linked) {
@@ -273,6 +276,10 @@ function readRaw(stored: Raw, note: Note): CrmData | null {
     contacts,
     opportunities,
     activities: raw.activities,
+    appointments: raw.appointments.map((item) => ({
+      ...item,
+      ownerId: known(item.ownerId),
+    })),
     drafts: raw.drafts,
   }
   if (!isOld) return data

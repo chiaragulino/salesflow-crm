@@ -12,7 +12,7 @@ export function ExportButton({ data }: { data: CrmData }) {
         type="button"
         onClick={() => {
           // Solo i dati: chi chiama può passare un oggetto che contiene altro.
-          const { salespeople, companies, contacts, opportunities, activities, drafts } =
+          const { salespeople, companies, contacts, opportunities, activities, appointments, drafts } =
             data
           downloadText(
             `salesflow-${dateFromToday(0)}.json`,
@@ -22,6 +22,7 @@ export function ExportButton({ data }: { data: CrmData }) {
               contacts,
               opportunities,
               activities,
+              appointments,
               drafts,
             }),
           )

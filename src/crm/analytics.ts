@@ -1,13 +1,11 @@
 import {
-  activitiesOfOpportunity,
-  activityDay,
   addDays,
   dateFromToday,
   daysBetween,
   daysInStage,
   isLate,
   isOpen,
-  lastActivity,
+  lastStep,
   stages,
   totalValue,
   weightedValue,
@@ -166,13 +164,12 @@ export type Thresholds = {
 export const defaultThresholds: Thresholds = { inactivityDays: 14, stageDays: 30 }
 
 /**
- * Giorni dall'ultimo movimento: attività svolta, cambio di fase o creazione,
+ * Giorni dall'ultimo movimento: attività o appuntamento svolto, cambio di fase o creazione,
  * il più recente. null se non c'è nessuna data.
  */
 export function idleDays(data: CrmData, deal: Opportunity) {
-  const activity = lastActivity(activitiesOfOpportunity(data, deal.id))
   const last = [
-    activity && activityDay(activity),
+    lastStep(data, deal.id)?.date,
     deal.stageHistory.at(-1)?.from,
     deal.createdOn,
   ]

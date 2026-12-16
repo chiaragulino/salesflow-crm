@@ -1,5 +1,6 @@
 import { metricsOf, selectDeals } from './analytics.ts'
 import type { Filters } from './analytics.ts'
+import { countAppointments } from './appointments.ts'
 import { addDays, dateFromToday, isOpen, stages, totalValue } from './model.ts'
 import type { CrmData, Opportunity, Stage } from './model.ts'
 import { ALL_TIME, periodRange, periodsSince } from './periods.ts'
@@ -38,11 +39,12 @@ export function advancedDeals(data: CrmData, filters: Filters) {
   })
 }
 
-/** Indicatori della pagina Report: quelli esistenti più gli avanzamenti. */
+/** Indicatori della pagina Report: quelli esistenti più avanzamenti e appuntamenti. */
 export function reportMetrics(data: CrmData, filters: Filters) {
   return {
     ...metricsOf(data, filters),
     advanced: advancedDeals(data, filters).length,
+    ...countAppointments(data, filters),
   }
 }
 

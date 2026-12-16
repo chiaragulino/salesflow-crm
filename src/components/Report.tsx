@@ -36,6 +36,8 @@ const periodStats: { label: string; format: (m: ReportMetrics) => string }[] = [
   { label: 'Valore perso', format: (m) => formatEuro(m.lostValue) },
   { label: 'Tasso di successo', format: (m) => formatRate(m.successRate) },
   { label: 'Ciclo di vendita', format: (m) => formatDays(m.cycleDays) },
+  { label: 'Appuntamenti fissati', format: (m) => String(m.booked ?? 'n.d.') },
+  { label: 'Appuntamenti svolti', format: (m) => String(m.held ?? 'n.d.') },
 ]
 
 export function Report({ crm }: { crm: Crm }) {
@@ -223,8 +225,8 @@ export function Report({ crm }: { crm: Crm }) {
       <section className="team" aria-labelledby="report-missing">
         <h2 id="report-missing">Non ancora misurabili</h2>
         <p>
-          Chiamate, contatti raggiunti, appuntamenti ed email: il CRM non registra
-          ancora esiti e invii. Conversioni tra le fasi: servono dati raccolti con
+          Chiamate, contatti raggiunti ed email: il CRM non registra ancora esiti e
+          invii. Conversioni tra le fasi: servono dati raccolti con
           fasi definite in modo univoco.
         </p>
       </section>
@@ -301,6 +303,11 @@ function Definitions() {
         <li>
           Ciclo: giorni medi dalla creazione alla chiusura effettiva di vinte e perse nel
           periodo.
+        </li>
+        <li>
+          Appuntamenti fissati: registrati nel periodo, anche se poi annullati. Svolti:
+          quelli avvenuti nel periodo. Contano per il loro responsabile e non si
+          calcolano filtrando per fase o stato.
         </li>
         <li>
           Aperte: quelle aperte oggi e create entro la fine del periodo. Non si

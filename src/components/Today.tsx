@@ -13,6 +13,7 @@ import { ContactDialog } from './ContactDialog.tsx'
 import { OpportunityDialog } from './OpportunityDialog.tsx'
 import { OwnerFilter } from './OwnerOptions.tsx'
 import { PageHead } from './PageHead.tsx'
+import { TodayAppointments } from './TodayAppointments.tsx'
 
 type Opened = { type: 'contact' | 'opportunity'; id: string }
 
@@ -24,7 +25,7 @@ const todayName = () =>
 /** Cosa fare adesso. I numeri e gli andamenti stanno nel Report settimanale. */
 export function Today({ crm }: { crm: Crm }) {
   const [opened, setOpened] = useState<Opened | null>(null)
-  const [completed, setCompleted] = useState<Activity | null>(null)
+  const [done, setDone] = useState<{ message: string; undo: () => void } | null>(null)
   const [thresholds, setThresholds] = useThresholds()
   const [owner, setOwner] = usePersistentState(
     'salesflow-oggi-commerciale',
@@ -49,7 +50,10 @@ export function Today({ crm }: { crm: Crm }) {
           onOpenContact={openContact}
           onComplete={() => {
             crm.saveActivity({ ...activity, status: 'completata' })
-            setCompleted(activity)
+            setDone({
+              message: `"${activity.title}" è completata.`,
+              undo: () => crm.saveActivity({ ...activity, status: 'pianificata' }),
+            })
           }}
         />
       ))}
@@ -63,14 +67,14 @@ export function Today({ crm }: { crm: Crm }) {
       </PageHead>
 
       <div role="status">
-        {completed && (
+        {done && (
           <p className="notice">
-            "{completed.title}" è completata.{' '}
+            {done.message}{' '}
             <button
               className="link"
               onClick={() => {
-                crm.saveActivity({ ...completed, status: 'pianificata' })
-                setCompleted(null)
+                done.undo()
+                setDone(null)
               }}
             >
               Annulla
@@ -112,6 +116,12 @@ export function Today({ crm }: { crm: Crm }) {
         </section>
 
         <div className="today-side">
+          <TodayAppointments
+            view={view.appointments}
+            crm={crm}
+            onDone={(message, undo) => setDone({ message, undo })}
+          />
+
           <section className="card" aria-labelledby="today-calls">
             <h2 id="today-calls">
               Da richiamare <span className="tally">{view.toCall.length}</span>
@@ -138,13 +148,6 @@ export function Today({ crm }: { crm: Crm }) {
             )}
           </section>
 
-          <section className="card" aria-labelledby="today-meetings">
-            <h2 id="today-meetings">Appuntamenti</h2>
-            <p>
-              Il CRM non registra ancora gli appuntamenti con giorno e ora. Per ora quelli
-              inseriti come attività compaiono nell'elenco Attività.
-            </p>
-          </section>
         </div>
       </div>
 
