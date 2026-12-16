@@ -250,7 +250,18 @@ export function dateFromToday(days: number) {
 }
 
 export function isLate(opportunity: Opportunity) {
-  return isOpen(opportunity) && opportunity.expectedClose < dateFromToday(0)
+  const { expectedClose } = opportunity
+  return isOpen(opportunity) && !!expectedClose && expectedClose < dateFromToday(0)
+}
+
+/** In chiusura nei prossimi giorni, senza quelle già scadute. */
+export function isClosingSoon(opportunity: Opportunity) {
+  const { expectedClose } = opportunity
+  return (
+    isOpen(opportunity) &&
+    expectedClose >= dateFromToday(0) &&
+    expectedClose <= dateFromToday(CLOSING_SOON_DAYS)
+  )
 }
 
 export function totalValue(opportunities: Opportunity[]) {
@@ -316,8 +327,9 @@ const dateFormat = new Intl.DateTimeFormat('it-IT', {
   timeZone: 'UTC',
 })
 
+/** Una data vuota non è nota: capita solo dopo la riparazione di dati rovinati. */
 export function formatDate(isoDate: string) {
-  return dateFormat.format(new Date(isoDate))
+  return isoDate ? dateFormat.format(new Date(isoDate)) : 'n.d.'
 }
 
 const euroFormat = new Intl.NumberFormat('it-IT', {

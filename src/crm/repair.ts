@@ -1,0 +1,230 @@
+import { contactStatuses, sources, stageInfo, stages } from './model.ts'
+
+export type Raw = Record<string, unknown>
+
+/** Riceve una frase per ogni dato che non è stato possibile leggere. */
+export type Note = (problem: string) => void
+
+const isRecord = (value: unknown): value is Raw =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function isDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const time = Date.parse(value)
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value)
+}
+
+const isStage = (value: unknown) => stages.some((stage) => stage.id === value)
+
+/**
+ * Rende leggibili i dati salvati prima che il resto dell'app li usi, perché un
+ * solo campo rovinato non blocchi una pagina. Non inventa valori: un testo
+ * essenziale diventa "da completare", una data resta vuota e si vede "n.d.". I
+ * campi assenti perché nati dopo restano assenti: li completa storage.ts.
+ */
+export function repair(raw: Raw, note: Note): Raw {
+  /** Solo i record, ognuno con un id proprio. */
+  function records(key: string, name: string): Raw[] {
+    const value = raw[key]
+    if (value === undefined) return []
+    if (!Array.isArray(value)) {
+      note(`${name}: elenco illeggibile`)
+      return []
+    }
+    const items = value.filter(isRecord)
+    if (items.length < value.length) {
+      note(`${name}: voci illeggibili non caricate, ${value.length - items.length}`)
+    }
+    const seen = new Set<unknown>()
+    return items.map((item) => {
+      const valid = typeof item.id === 'string' && item.id !== '' && !seen.has(item.id)
+      const id = valid ? item.id : crypto.randomUUID()
+      if (!valid) note(`${name}: una voce aveva un codice mancante o ripetuto`)
+      seen.add(id)
+      return { ...item, id }
+    })
+  }
+
+  /** Testo facoltativo: se manca è vuoto, e non è un errore. */
+  const text = (value: unknown) =>
+    typeof value === 'string' ? value : typeof value === 'number' ? String(value) : ''
+
+  function required(value: unknown, fallback: string, where: string, what: string) {
+    if (text(value).trim() !== '') return text(value)
+    note(`${where}: ${what} da completare`)
+    return fallback
+  }
+
+  function date(value: unknown, where: string, what: string) {
+    const day = typeof value === 'string' ? value.slice(0, 10) : value
+    if (isDate(day)) return day
+    // Una data già vuota è stata segnalata quando è stata riparata.
+    if (value !== '') note(`${where}: ${what} da completare`)
+    return ''
+  }
+
+  const hasSalespeople = Array.isArray(raw.salespeople)
+  const salespeople = records('salespeople', 'Commerciali').map((item) => ({
+    ...item,
+    name: required(item.name, 'Commerciale da completare', 'Commerciale', 'nome'),
+    email: text(item.email),
+    active: typeof item.active === 'boolean' ? item.active : true,
+  }))
+
+  function checkOwner(item: Raw, where: string) {
+    if (
+      hasSalespeople &&
+      item.ownerId &&
+      !salespeople.some((owner) => (owner as Raw).id === item.ownerId)
+    ) {
+      note(`${where}: il commerciale assegnato non esiste più`)
+    }
+  }
+
+  const contacts = records('contacts', 'Contatti').map((item) => {
+    const name = required(item.name, 'Contatto da completare', 'Contatto', 'nome')
+    const where = `Contatto "${name}"`
+    checkOwner(item, where)
+    if (!contactStatuses.some((status) => status.id === item.status)) {
+      note(`${where}: stato non valido, impostato Lead`)
+    }
+    if (!sources.some((source) => source === item.source)) {
+      note(`${where}: provenienza non valida, impostata Contatto a freddo`)
+    }
+    return {
+      ...item,
+      name,
+      company: required(item.company, 'Azienda da completare', where, 'azienda'),
+      role: text(item.role),
+      email: text(item.email),
+      phone: text(item.phone),
+      lastContact: date(item.lastContact, where, 'data di ultimo contatto'),
+    }
+  })
+
+  const opportunities = records('opportunities', 'Trattative').map((item) => {
+    const title = required(item.title, 'Trattativa da completare', 'Trattativa', 'nome')
+    const where = `Trattativa "${title}"`
+    checkOwner(item, where)
+    const stage = isStage(item.stage) ? item.stage : 'nuovo-lead'
+    if (stage !== item.stage) note(`${where}: fase non valida, impostata Nuovo lead`)
+    const value = typeof item.value === 'string' ? parseFloat(item.value) : item.value
+    if (!Number.isFinite(value)) note(`${where}: valore da completare`)
+    const probability = Number.isFinite(item.probability)
+      ? Math.min(100, Math.max(0, item.probability as number))
+      : stageInfo(stage as Parameters<typeof stageInfo>[0]).probability
+    if (probability !== item.probability) {
+      note(`${where}: probabilità non valida, impostata al ${probability}%`)
+    }
+    const fixed: Raw = {
+      ...item,
+      title,
+      contactId: text(item.contactId) || crypto.randomUUID(),
+      company: text(item.company),
+      product: text(item.product),
+      value: Number.isFinite(value) ? value : 0,
+      stage,
+      probability,
+      expectedClose: date(item.expectedClose, where, 'chiusura prevista'),
+      notes: text(item.notes),
+    }
+    // Date che possono mancare: null vuol dire "non nota".
+    for (const key of ['createdOn', 'closedOn']) {
+      if (item[key] !== undefined && item[key] !== null && !isDate(item[key])) {
+        note(`${where}: ${key === 'createdOn' ? 'data di creazione' : 'data di chiusura'} illeggibile`)
+        fixed[key] = null
+      }
+    }
+    if (item.lossReason !== undefined) fixed.lossReason = text(item.lossReason)
+    if (item.owner !== undefined) fixed.owner = text(item.owner)
+    if (Array.isArray(item.stageHistory)) {
+      const history = item.stageHistory.filter(
+        (entry) => isRecord(entry) && isStage(entry.stage) && isDate(entry.from),
+      )
+      if (history.length < item.stageHistory.length) {
+        note(`${where}: storico delle fasi incompleto`)
+      }
+      fixed.stageHistory = history
+    }
+    return fixed
+  })
+
+  /** Collega attività e bozze solo a trattative che esistono. */
+  function links(item: Raw, where: string) {
+    const deal = opportunities.find((other) => other.id === item.opportunityId)
+    if (item.opportunityId && !deal) note(`${where}: la trattativa collegata non esiste più`)
+    return {
+      contactId: text(item.contactId) || deal?.contactId || crypto.randomUUID(),
+      opportunityId: deal ? deal.id : null,
+    }
+  }
+
+  const activities = records('activities', 'Attività').map((item) => {
+    const title = required(item.title, 'Attività da completare', 'Attività', 'titolo')
+    const where = `Attività "${title}"`
+    const type = ['chiamata', 'attivita', 'assegnazione'].includes(item.type as string)
+      ? item.type
+      : 'attivita'
+    const status = ['pianificata', 'completata'].includes(item.status as string)
+      ? item.status
+      : 'pianificata'
+    if (type !== item.type) note(`${where}: tipo non valido`)
+    if (status !== item.status) note(`${where}: stato non valido, impostata da fare`)
+    const { completedOn, call, assignment, ...rest } = item
+    const fixed: Raw = {
+      ...rest,
+      ...links(item, where),
+      type,
+      title,
+      date: date(isDate(item.date) ? item.date : (completedOn ?? item.date), where, 'data'),
+      status,
+    }
+    if (isDate(completedOn)) fixed.completedOn = completedOn
+    if (isRecord(assignment)) {
+      fixed.assignment = { from: text(assignment.from), to: text(assignment.to) }
+    }
+    if (isRecord(call)) {
+      const interest = ['Alto', 'Medio', 'Basso'].includes(call.interest as string)
+      const sentiment = ['Positivo', 'Neutro', 'Negativo'].includes(call.sentiment as string)
+      if (!interest || !sentiment || !isStage(call.suggestedStage)) {
+        note(`${where}: analisi della chiamata incompleta`)
+      }
+      fixed.call = {
+        ...call,
+        summary: text(call.summary),
+        needs: text(call.needs),
+        objections: text(call.objections),
+        interest: interest ? call.interest : 'Medio',
+        sentiment: sentiment ? call.sentiment : 'Neutro',
+        outcome: text(call.outcome),
+        suggestedStage: isStage(call.suggestedStage) ? call.suggestedStage : 'nuovo-lead',
+        nextAction: text(call.nextAction),
+        followUpDate: isDate(call.followUpDate) ? call.followUpDate : '',
+        notes: text(call.notes),
+      }
+    }
+    return fixed
+  })
+
+  const drafts = records('drafts', 'Bozze email').map((item) => {
+    const where = `Bozza "${text(item.subject) || 'Senza oggetto'}"`
+    const saved = text(item.updatedAt)
+    return {
+      ...item,
+      ...links(item, where),
+      template: text(item.template),
+      subject: text(item.subject),
+      body: text(item.body),
+      updatedAt: Number.isNaN(Date.parse(saved)) ? new Date().toISOString() : saved,
+    }
+  })
+
+  return {
+    ...raw,
+    ...(hasSalespeople && { salespeople }),
+    contacts,
+    opportunities,
+    activities,
+    drafts,
+  }
+}

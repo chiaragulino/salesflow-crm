@@ -1,11 +1,18 @@
 import { useState } from 'react'
 
-/** Come useState, ma il valore resta nel browser dopo cambio pagina e refresh. */
-export function usePersistentState<T>(key: string, initial: T) {
+/**
+ * Come useState, ma il valore resta nel browser dopo cambio pagina e refresh.
+ * Un valore salvato che non supera `isValid` viene ignorato.
+ */
+export function usePersistentState<T>(
+  key: string,
+  initial: T,
+  isValid: (stored: T) => boolean,
+) {
   const [value, setValue] = useState<T>(() => {
     try {
-      const stored = localStorage.getItem(key)
-      return stored === null ? initial : JSON.parse(stored)
+      const stored = JSON.parse(localStorage.getItem(key) ?? 'null')
+      return stored !== null && isValid(stored) ? stored : initial
     } catch {
       return initial
     }

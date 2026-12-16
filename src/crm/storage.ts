@@ -7,12 +7,16 @@ import {
   stages,
 } from './model.ts'
 import type {
+  Activity,
   Contact,
   CrmData,
+  EmailDraft,
   Opportunity,
   Salesperson,
   Stage,
 } from './model.ts'
+import { repair } from './repair.ts'
+import type { Note, Raw } from './repair.ts'
 import { createDemoData, demoSalespeople, upgradeDemoData } from './seed.ts'
 
 /** Versione precedente: viene letta una volta e mai modificata. */
@@ -22,9 +26,12 @@ export const V2_KEY = 'salesflow-crm-v2'
 export const DAMAGED_KEY = 'salesflow-crm-v2-danneggiato'
 /** Copia dei dati v2 com'erano prima di data di creazione e storico fasi. */
 export const BEFORE_HISTORY_KEY = 'salesflow-crm-v2-prima-dello-storico'
+/** Copia dei dati v2 com'erano prima dell'ultima riparazione. */
+export const BEFORE_REPAIR_KEY = 'salesflow-crm-v2-prima-della-riparazione'
+/** Copia dei dati v2 com'erano prima dell'ultima importazione. */
+export const BEFORE_IMPORT_KEY = 'salesflow-crm-v2-prima-dell-importazione'
 
-type Store = Pick<Storage, 'getItem' | 'setItem'>
-type Raw = Record<string, unknown>
+export type Store = Pick<Storage, 'getItem' | 'setItem'>
 
 const v1Stages: Record<string, Stage> = {
   nuovo: 'nuovo-lead',
@@ -38,7 +45,7 @@ const v1Stages: Record<string, Stage> = {
 function parse(text: string | null): Raw | null {
   try {
     const value = JSON.parse(text ?? 'null')
-    return value && typeof value === 'object' ? value : null
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null
   } catch {
     return null
   }
@@ -48,7 +55,7 @@ function parse(text: string | null): Raw | null {
 function isBeforeHistory(raw: Raw) {
   return (
     Array.isArray(raw.opportunities) &&
-    raw.opportunities.some((item) => item.createdOn === undefined)
+    raw.opportunities.some((item) => item && item.createdOn === undefined)
   )
 }
 
@@ -69,10 +76,12 @@ function contactFrom(raw: Contact): Contact {
  */
 function migrateV1(raw: Raw): Raw | null {
   if (!Array.isArray(raw.contacts) || !Array.isArray(raw.deals)) return null
-  const contacts = raw.contacts.map(contactFrom)
+  const records = (list: typeof raw.contacts): typeof raw.contacts =>
+    list.filter(Boolean)
+  const contacts = records(raw.contacts).map(contactFrom)
   return {
     contacts,
-    opportunities: raw.deals.map((deal) => {
+    opportunities: records(raw.deals).map((deal) => {
       const stage = v1Stages[deal.stage] ?? 'nuovo-lead'
       return {
         id: deal.id,
@@ -123,9 +132,15 @@ function closedOnFrom(item: StoredOpportunity, stage: Stage) {
  * aggiunge i commerciali demo, lascia i contatti non assegnati e trasforma i
  * responsabili scritti a mano in commerciali.
  */
-function readV2(raw: Raw): CrmData | null {
-  if (!Array.isArray(raw.contacts) || !Array.isArray(raw.opportunities)) {
+function readV2(stored: Raw, note: Note): CrmData | null {
+  if (!Array.isArray(stored.contacts) || !Array.isArray(stored.opportunities)) {
     return null
+  }
+  const raw = repair(stored, note) as Raw & {
+    contacts: Contact[]
+    opportunities: StoredOpportunity[]
+    activities: Activity[]
+    drafts: EmailDraft[]
   }
   const salespeople: Salesperson[] = Array.isArray(raw.salespeople)
     ? [...raw.salespeople]
@@ -147,9 +162,16 @@ function readV2(raw: Raw): CrmData | null {
     const contact = contactFrom(item)
     return { ...contact, ownerId: known(contact.ownerId) }
   })
-  // Una trattativa senza contatto non si perde: riceve un contatto da completare.
-  for (const item of raw.opportunities as StoredOpportunity[]) {
+  // Ciò che è rimasto senza contatto non si perde: ne riceve uno da completare.
+  const linked: (Pick<StoredOpportunity, 'contactId'> &
+    Partial<StoredOpportunity>)[] = [
+    ...raw.opportunities,
+    ...raw.activities,
+    ...raw.drafts,
+  ]
+  for (const item of linked) {
     if (contacts.some((contact) => contact.id === item.contactId)) continue
+    note(`Contatto mancante ricreato per "${item.title || 'bozza email'}"`)
     contacts.push({
       ...contactFrom({} as Contact),
       id: item.contactId,
@@ -158,7 +180,7 @@ function readV2(raw: Raw): CrmData | null {
       role: '',
       email: '',
       phone: '',
-      lastContact: item.createdOn ?? dateFromToday(0),
+      lastContact: item.createdOn ?? '',
       ownerId: known(item.ownerId),
     })
   }
@@ -190,8 +212,8 @@ function readV2(raw: Raw): CrmData | null {
     salespeople,
     contacts,
     opportunities,
-    activities: Array.isArray(raw.activities) ? raw.activities : [],
-    drafts: Array.isArray(raw.drafts) ? raw.drafts : [],
+    activities: raw.activities,
+    drafts: raw.drafts,
   }
   return isBeforeHistory(raw) ? upgradeDemoData(data) : data
 }
@@ -205,43 +227,74 @@ export function saveData(store: Store, data: CrmData) {
   }
 }
 
+export type Loaded = {
+  data: CrmData
+  /** Dati illeggibili o mancanti trovati nella lettura; vuoto se è tutto a posto */
+  repairs: string[]
+}
+
+/**
+ * Legge un testo nel formato dei dati v2, anche incompleto o di una versione
+ * precedente. null se non contiene dati del CRM. Non salva nulla.
+ */
+export function readText(text: string): Loaded | null {
+  const raw = parse(text)
+  const repairs: string[] = []
+  const data = raw && readV2(raw, (problem) => repairs.push(problem))
+  return data ? { data, repairs } : null
+}
+
+/** Conserva una copia; false se non c'è spazio. */
+export function keepCopy(store: Store, key: string, text: string) {
+  try {
+    store.setItem(key, text)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Legge la v2; se manca migra la v1; se mancano entrambe crea i dati demo. */
-export function loadData(store: Store): CrmData {
+export function openData(store: Store): Loaded {
   let v2: string | null = null
   let v1: string | null = null
   try {
     v2 = store.getItem(V2_KEY)
     v1 = store.getItem(V1_KEY)
   } catch {
-    return createDemoData()
+    return { data: createDemoData(), repairs: [] }
   }
-  const rawV2 = parse(v2)
-  const current = rawV2 && readV2(rawV2)
-  if (current) {
-    if (v2 !== null && isBeforeHistory(rawV2)) {
-      try {
-        store.setItem(BEFORE_HISTORY_KEY, v2)
-      } catch {
-        // Senza spazio per la copia la conversione prosegue: non cancella dati.
-      }
-    }
+  const current = v2 === null ? null : readText(v2)
+  if (v2 !== null && current) {
+    // Senza spazio per la copia la conversione prosegue: non cancella dati.
+    if (isBeforeHistory(parse(v2) ?? {})) keepCopy(store, BEFORE_HISTORY_KEY, v2)
+    // Una riparazione invece si salva solo se l'originale è al sicuro.
+    const safe =
+      current.repairs.length === 0 || keepCopy(store, BEFORE_REPAIR_KEY, v2)
     // Se la lettura ha completato qualcosa, il risultato va fissato subito.
-    if (JSON.stringify(current) !== JSON.stringify(rawV2)) {
-      saveData(store, current)
+    if (!safe) {
+      current.repairs.push(
+        "Manca lo spazio per una copia dell'originale: esporta i dati prima di modificarli",
+      )
     }
+    if (safe && JSON.stringify(current.data) !== v2) saveData(store, current.data)
     return current
   }
 
-  if (v2 !== null) {
-    try {
-      store.setItem(DAMAGED_KEY, v2)
-    } catch {
-      // Copia non riuscita: i dati illeggibili non sono comunque recuperabili qui.
-    }
-  }
+  if (v2 !== null) keepCopy(store, DAMAGED_KEY, v2)
+  const repairs =
+    v2 === null
+      ? []
+      : ['I dati salvati erano illeggibili: ne è stata conservata una copia']
   const rawV1 = parse(v1)
   const converted = rawV1 && migrateV1(rawV1)
-  const data = (converted && readV2(converted)) ?? createDemoData()
+  const data =
+    (converted && readV2(converted, (problem) => repairs.push(problem))) ??
+    createDemoData()
   saveData(store, data)
-  return data
+  return { data, repairs }
+}
+
+export function loadData(store: Store): CrmData {
+  return openData(store).data
 }

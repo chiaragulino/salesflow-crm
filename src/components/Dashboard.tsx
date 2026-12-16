@@ -6,6 +6,7 @@ import {
   daysSince,
   formatDate,
   formatEuro,
+  isClosingSoon,
   isLate,
   stages,
   totalValue,
@@ -63,10 +64,7 @@ export function Dashboard({ crm }: { crm: Crm }) {
     .filter(isLate)
     .sort((a, b) => a.expectedClose.localeCompare(b.expectedClose))
   const closingSoon = open
-    .filter(
-      (deal) =>
-        !isLate(deal) && deal.expectedClose <= dateFromToday(CLOSING_SOON_DAYS),
-    )
+    .filter(isClosingSoon)
     .sort((a, b) => a.expectedClose.localeCompare(b.expectedClose))
   const stale = contacts
     .filter((contact) => daysSince(contact.lastContact) > STALE_CONTACT_DAYS)

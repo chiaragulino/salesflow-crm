@@ -1,9 +1,8 @@
 import {
-  CLOSING_SOON_DAYS,
   STALE_CONTACT_DAYS,
-  dateFromToday,
   daysSince,
   formatDate,
+  isClosingSoon,
   isLate,
   isOpen,
   stageInfo,
@@ -55,7 +54,7 @@ function advise(opportunity: Opportunity, contact: Contact): Advice {
       priority: 2,
     }
   }
-  if (opportunity.expectedClose <= dateFromToday(CLOSING_SOON_DAYS)) {
+  if (isClosingSoon(opportunity)) {
     return {
       action: 'Definisci gli ultimi dettagli',
       reason: `La chiusura è prevista il ${formatDate(opportunity.expectedClose)}.`,
@@ -161,7 +160,7 @@ export function writeEmail(
     },
     tempi: {
       subject: `${title}: aggiorniamo i tempi`,
-      text: `per "${title}" avevo indicato come data di riferimento il ${formatDate(opportunity.expectedClose)}.\n\nVorrei capire con lei se il progetto è ancora in programma e quali tempi sono realistici per ${opportunity.company}.`,
+      text: `${opportunity.expectedClose ? `per "${title}" avevo indicato come data di riferimento il ${formatDate(opportunity.expectedClose)}.` : `le scrivo a proposito di "${title}".`}\n\nVorrei capire con lei se il progetto è ancora in programma e quali tempi sono realistici per ${opportunity.company}.`,
     },
   }
   const { subject, text } = templates[type]

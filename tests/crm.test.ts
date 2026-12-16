@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mailtoLink, suggestNextActions } from '../src/crm/assistant.ts'
+import { emailTypes, mailtoLink, suggestNextActions, writeEmail } from '../src/crm/assistant.ts'
 import { analyzeCall } from '../src/crm/callAnalysis.ts'
 import {
+  activityDay,
   addDays,
   dateFromToday,
+  formatDate,
+  isLate,
   isOpen,
   nextActivity,
   totalValue,
@@ -13,6 +16,7 @@ import {
 import type { Activity, CrmData, Opportunity } from '../src/crm/model.ts'
 import {
   bottlenecks,
+  defaultThresholds,
   idleDays,
   metricsOf,
   noFilters,
@@ -24,7 +28,17 @@ import { ALL_OWNERS, NO_OWNER } from '../src/crm/owners.ts'
 import { currentPeriod, inPeriod, periodLabel, periodsSince } from '../src/crm/periods.ts'
 import { scoreContact, scoreOpportunity } from '../src/crm/scoring.ts'
 import { createDemoData } from '../src/crm/seed.ts'
-import { BEFORE_HISTORY_KEY, DAMAGED_KEY, V1_KEY, V2_KEY, loadData } from '../src/crm/storage.ts'
+import { readBackup, writeBackup } from '../src/crm/backup.ts'
+import { openSession } from '../src/crm/session.ts'
+import {
+  BEFORE_HISTORY_KEY,
+  BEFORE_REPAIR_KEY,
+  DAMAGED_KEY,
+  V1_KEY,
+  V2_KEY,
+  loadData,
+  openData,
+} from '../src/crm/storage.ts'
 import * as store from '../src/crm/store.ts'
 
 function fakeStorage(initial: Record<string, string> = {}) {
@@ -574,4 +588,139 @@ test('i dati dimostrativi vecchi si completano senza toccare le modifiche', () =
   const other = loadData(fakeStorage({ [V2_KEY]: JSON.stringify(own) }))
   assert.deepEqual([other.contacts.length, other.opportunities.length], [8, 7])
   assert.equal(get(other, 'd1').createdOn, null)
+})
+
+/** Passa i dati in ogni calcolo e testo che le pagine mostrano. */
+function useEverywhere(data: CrmData) {
+  for (const contact of data.contacts) {
+    scoreContact(contact, data)
+    for (const text of [contact.name, contact.company, contact.email]) text.toLowerCase()
+    formatDate(contact.lastContact)
+  }
+  for (const item of data.opportunities) {
+    scoreOpportunity(item, data)
+    for (const date of [item.expectedClose, item.closedOn, item.createdOn]) formatDate(date ?? '')
+    const contact = contactOf(data, item.contactId)
+    for (const { id } of emailTypes) writeEmail(id, item, contact)
+  }
+  for (const item of data.activities) formatDate(activityDay(item))
+  suggestNextActions(data)
+  const deals = selectDeals(data, noFilters)
+  bottlenecks(data, deals.open, defaultThresholds)
+  stageReport(deals.all)
+  const numbers = Object.values(metricsOf(data, noFilters))
+  assert.ok(numbers.every((value) => value === null || Number.isFinite(value)))
+}
+
+test('dati rovinati: la lettura li rende utilizzabili, li segnala e conserva l\'originale', () => {
+  const data = createDemoData()
+  const raw = JSON.parse(JSON.stringify(data))
+  delete raw.contacts[0].email
+  delete raw.contacts[0].lastContact
+  raw.contacts[1].phone = 333
+  delete raw.contacts[2].name
+  raw.opportunities[0].value = 'abc'
+  raw.opportunities[0].expectedClose = '31/12/2026'
+  raw.opportunities[1].value = '16500'
+  raw.opportunities[2].stage = 'inventata'
+  raw.opportunities[3].probability = 400
+  raw.opportunities[4].stageHistory = [null, { stage: 'nuovo-lead', from: 'ieri' }]
+  raw.opportunities[5].id = raw.opportunities[6].id
+  raw.activities[0].date = null
+  raw.activities[1].opportunityId = 'manca'
+  raw.activities.push(null, { id: 'orfana', contactId: 'manca', type: 'attivita', title: 'Orfana', date: '2026-12-01', status: 'completata' })
+  raw.drafts = [{ id: 'b', contactId: 'c1', subject: 'Prova', body: 'Testo', updatedAt: 'boh' }]
+  const text = JSON.stringify(raw)
+  const storage = fakeStorage({ [V2_KEY]: text })
+
+  const opened = openData(storage)
+  useEverywhere(opened.data)
+  assert.equal(opened.data.opportunities.length, 23)
+  assert.equal(new Set(opened.data.opportunities.map((item) => item.id)).size, 23)
+  assert.equal(opened.data.contacts.length, 13)
+  assert.equal(opened.data.contacts[1].phone, '333')
+  assert.equal(get(opened.data, 'd2').value, 16500)
+  // Una data persa resta da completare: non diventa oggi e non risulta scaduta.
+  assert.equal(opened.data.contacts[0].lastContact, '')
+  assert.deepEqual([get(opened.data, 'd1').expectedClose, isLate(get(opened.data, 'd1'))], ['', false])
+  for (const expected of ['valore', 'chiusura prevista', 'fase', 'probabilità', 'illeggibili', 'Orfana']) {
+    assert.ok(opened.repairs.some((problem) => problem.includes(expected)), expected)
+  }
+  assert.equal(storage.getItem(BEFORE_REPAIR_KEY), text)
+  // La riapertura non segnala di nuovo e non cambia altro.
+  assert.deepEqual(openData(storage), { data: opened.data, repairs: [] })
+})
+
+test('i dati integri non vengono toccati né segnalati', () => {
+  const text = JSON.stringify(createDemoData())
+  const storage = fakeStorage({ [V2_KEY]: text })
+  assert.deepEqual(openData(storage).repairs, [])
+  assert.equal(storage.getItem(V2_KEY), text)
+  assert.equal(storage.getItem(BEFORE_REPAIR_KEY), null)
+})
+
+test('se la copia non riesce, la riparazione non sostituisce l\'originale', () => {
+  const raw = JSON.parse(JSON.stringify(createDemoData()))
+  raw.opportunities[0].value = null
+  const text = JSON.stringify(raw)
+  const storage = fakeStorage({ [V2_KEY]: text })
+  const full = { ...storage, setItem: () => { throw new Error('pieno') } }
+  assert.ok(openData(full).repairs.some((problem) => problem.includes('spazio')))
+  assert.equal(storage.getItem(V2_KEY), text)
+})
+
+test('esportare e importare restituisce dati identici; i file sbagliati si rifiutano', () => {
+  const data = store.saveDraft(createDemoData(), {
+    id: 'b', contactId: 'c1', opportunityId: 'd1', template: 'tempi', subject: 'Perché "no"?', body: 'Riga\nàèì €', updatedAt: new Date().toISOString(),
+  })
+  assert.deepEqual(readBackup(writeBackup(data)), { data, repairs: [] })
+  // Anche i dati copiati dalla schermata di errore si possono importare.
+  assert.deepEqual(readBackup(JSON.stringify(data)), { data, repairs: [] })
+  for (const wrong of ['', '{rotto', 'null', '[]', '42', '{"a":1}', '{"app":"salesflow-ai","version":99,"data":{}}']) {
+    assert.ok('error' in readBackup(wrong), wrong)
+  }
+})
+
+test('più salvataggi di seguito si sommano', () => {
+  const session = openSession(fakeStorage())
+  const contact = session.current().contacts[0]
+  session.update((data) => store.saveContact(data, { ...contact, role: 'Nuovo ruolo' }))
+  session.update((data) => store.changeStage(data, 'd1', 'contratto'))
+  assert.equal(session.current().contacts[0].role, 'Nuovo ruolo')
+  assert.equal(get(session.current(), 'd1').stage, 'contratto')
+})
+
+test('due schede aperte non si cancellano le modifiche', () => {
+  const storage = fakeStorage()
+  const [a, b] = [openSession(storage), openSession(storage)]
+  a.update((data) => store.changeStage(data, 'd1', 'contratto'))
+  b.update((data) => store.deleteOpportunity(data, 'd2'))
+  assert.equal(a.sync(), true)
+  for (const data of [a.current(), b.current(), loadData(storage)]) {
+    assert.equal(get(data, 'd1').stage, 'contratto')
+    assert.equal(get(data, 'd2'), undefined)
+  }
+  assert.equal(a.sync(), false)
+  // Un salvataggio illeggibile di un'altra scheda non sostituisce i dati buoni.
+  storage.setItem(V2_KEY, '{rotto')
+  assert.equal(a.sync(), false)
+  a.update((data) => store.deleteOpportunity(data, 'd3'))
+  assert.equal(loadData(storage).opportunities.length, 21)
+})
+
+test('se il salvataggio fallisce le modifiche restano aperte e si ritentano', () => {
+  const storage = fakeStorage()
+  let full = false
+  const session = openSession({
+    getItem: storage.getItem,
+    setItem: (key, value) => {
+      if (full) throw new Error('pieno')
+      storage.setItem(key, value)
+    },
+  })
+  full = true
+  assert.equal(session.update((data) => store.deleteOpportunity(data, 'd1')), false)
+  full = false
+  assert.equal(session.update((data) => store.deleteOpportunity(data, 'd2')), true)
+  assert.equal(loadData(storage).opportunities.length, 21)
 })

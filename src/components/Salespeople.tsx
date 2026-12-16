@@ -3,6 +3,7 @@ import { metricsOf, noFilters } from '../crm/analytics.ts'
 import type { Salesperson } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
 import { ConfirmButton } from './ConfirmButton.tsx'
+import { DataBackup } from './DataBackup.tsx'
 import { FormDialog } from './FormDialog.tsx'
 
 export function Salespeople({ crm }: { crm: Crm }) {
@@ -86,6 +87,8 @@ export function Salespeople({ crm }: { crm: Crm }) {
           </tbody>
         </table>
       )}
+
+      <DataBackup crm={crm} />
 
       {editing && (
         <SalespersonDialog

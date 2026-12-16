@@ -51,6 +51,12 @@ export function CallAnalyzer({
   const [call, setCall] = usePersistentState(
     'salesflow-chiamata-in-corso',
     initial,
+    (stored) =>
+      typeof stored.notes === 'string' &&
+      typeof stored.date === 'string' &&
+      (stored.analysis === null ||
+        (typeof stored.analysis?.report?.nextAction === 'string' &&
+          typeof stored.analysis.email?.body === 'string')),
   )
   const [message, setMessage] = useState('')
   const [losing, setLosing] = useState(false)

@@ -22,6 +22,19 @@ contatti, opportunità (trattative), commerciali, attività (timeline) e bozze e
 della versione precedente (`salesflow-crm-v1`) vengono convertiti; la v1 non
 viene modificata e resta come copia di sicurezza.
 
+All'apertura i dati vengono controllati (`src/crm/repair.ts`). Un campo rovinato non
+blocca l'app: i testi essenziali diventano "da completare", le date illeggibili
+restano vuote e si leggono "n.d.". L'app elenca cosa controllare e conserva
+l'originale in `salesflow-crm-v2-prima-della-riparazione`.
+
+Nella sezione Commerciali si possono esportare tutti i dati in un file e
+reimportarli. L'importazione sostituisce i dati attuali, chiede conferma e ne
+conserva una copia in `salesflow-crm-v2-prima-dell-importazione`, ripristinabile.
+Il file non comprende le soglie e il lavoro non salvato nell'Assistente.
+
+Con l'app aperta in due schede, ogni salvataggio parte dai dati più recenti. Se
+però si modifica la stessa voce in entrambe, vale l'ultimo salvataggio.
+
 La prossima attività di una trattativa è la prima attività da fare collegata a
 essa, non un campo a parte: così timeline, pipeline e punteggio coincidono.
 

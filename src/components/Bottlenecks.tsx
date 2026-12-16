@@ -22,11 +22,14 @@ export function Bottlenecks({
   deals: ReturnType<typeof selectDeals>
   onOpenDeal: (id: string) => void
 }) {
-  const [saved, setThresholds] = usePersistentState(
+  const [thresholds, setThresholds] = usePersistentState(
     'salesflow-soglie-inattivita',
     defaultThresholds,
+    (stored) =>
+      [stored.inactivityDays, stored.stageDays].every(
+        (days) => days >= 1 && days <= 365,
+      ),
   )
-  const thresholds = { ...defaultThresholds, ...saved }
   const { inactive, longInStage, late, unknown, owners } = bottlenecks(
     crm,
     deals.open,

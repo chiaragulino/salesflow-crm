@@ -83,7 +83,9 @@ function recency(contact: Contact): Criterion {
     points,
     max: MAX_RECENCY,
     reason:
-      days <= 0
+      Number.isNaN(days)
+        ? 'Data di ultimo contatto da completare.'
+        : days <= 0
         ? 'Sentito oggi.'
         : `Sentito ${days === 1 ? 'ieri' : `${days} giorni fa`}.`,
     improve:

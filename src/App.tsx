@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Assistant } from './components/Assistant.tsx'
 import { Contacts } from './components/Contacts.tsx'
 import { Dashboard } from './components/Dashboard.tsx'
+import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { Pipeline } from './components/Pipeline.tsx'
+import { RepairList } from './components/RepairList.tsx'
 import { Salespeople } from './components/Salespeople.tsx'
 import { useCrm } from './crm/useCrm.ts'
 
@@ -52,17 +54,37 @@ function App() {
             la pagina.
           </p>
         )}
-        {current.id === 'dashboard' ? (
-          <Dashboard crm={crm} />
-        ) : current.id === 'contatti' ? (
-          <Contacts crm={crm} />
-        ) : current.id === 'pipeline' ? (
-          <Pipeline crm={crm} />
-        ) : current.id === 'commerciali' ? (
-          <Salespeople crm={crm} />
-        ) : (
-          <Assistant crm={crm} />
+        {crm.repairs.length > 0 && (
+          <div className="save-error" role="alert">
+            <p>
+              Alcuni dati salvati erano incompleti o illeggibili e sono stati resi
+              utilizzabili. Completa le voci dell'elenco.
+            </p>
+            <RepairList repairs={crm.repairs} />
+          </div>
         )}
+        {crm.changedElsewhere && (
+          <p role="status">
+            I dati sono stati aggiornati da un'altra scheda del browser.{' '}
+            <button type="button" onClick={crm.dismissChangedElsewhere}>
+              Ho capito
+            </button>
+          </p>
+        )}
+        {/* La chiave fa ripartire la pagina quando si cambia sezione. */}
+        <ErrorBoundary key={current.id}>
+          {current.id === 'dashboard' ? (
+            <Dashboard crm={crm} />
+          ) : current.id === 'contatti' ? (
+            <Contacts crm={crm} />
+          ) : current.id === 'pipeline' ? (
+            <Pipeline crm={crm} />
+          ) : current.id === 'commerciali' ? (
+            <Salespeople crm={crm} />
+          ) : (
+            <Assistant crm={crm} />
+          )}
+        </ErrorBoundary>
       </main>
     </div>
   )

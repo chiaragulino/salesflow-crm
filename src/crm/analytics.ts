@@ -175,7 +175,7 @@ export function idleDays(data: CrmData, deal: Opportunity) {
     deal.stageHistory.at(-1)?.from,
     deal.createdOn,
   ]
-    .filter((date) => typeof date === 'string')
+    .flatMap((date) => date || [])
     .sort()
     .at(-1)
   return last === undefined ? null : daysBetween(last, dateFromToday(0))

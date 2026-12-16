@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { V2_KEY } from '../crm/storage.ts'
 
 type Props = {
   title: string
@@ -26,10 +27,20 @@ export function FormDialog({
   const titleId = useId()
   const formId = useId()
   const [confirming, setConfirming] = useState(false)
+  const [outdated, setOutdated] = useState(false)
 
   useEffect(() => {
     // Nessun close() in cleanup: in StrictMode smonterebbe subito la finestra.
     if (ref.current && !ref.current.open) ref.current.showModal()
+  }, [])
+
+  // Salvando da un'altra scheda, i campi già aperti qui restano quelli vecchi.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === V2_KEY) setOutdated(true)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
   }, [])
 
   /**
@@ -59,6 +70,13 @@ export function FormDialog({
         {children}
       </form>
       {details}
+      {outdated && (
+        <p className="save-error" role="alert">
+          I dati sono cambiati in un'altra scheda del browser. Se salvi, i campi
+          di questa finestra sostituiscono quelli nuovi: per vederli, annulla e
+          riapri.
+        </p>
+      )}
       {confirming ? (
         <div className="confirm" role="alert">
           <p>{deleteWarning}</p>

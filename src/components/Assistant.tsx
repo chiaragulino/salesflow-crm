@@ -19,6 +19,14 @@ type DraftsInProgress = {
   unsaved: EmailDraft[]
 }
 
+const emptyDraft = { subject: '', body: '', updatedAt: '' }
+const isDraft = (draft: typeof emptyDraft) =>
+  [draft?.subject, draft?.body, draft?.updatedAt].every(
+    (text) => typeof text === 'string',
+  ) &&
+  // Vuota finché la bozza non viene salvata.
+  (draft.updatedAt === '' || !Number.isNaN(Date.parse(draft.updatedAt)))
+
 const dateTimeFormat = new Intl.DateTimeFormat('it-IT', {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -28,6 +36,9 @@ export function Assistant({ crm }: { crm: Crm }) {
   const [work, setWork] = usePersistentState<DraftsInProgress>(
     'salesflow-bozze-in-corso',
     { current: null, unsaved: [] },
+    (stored) =>
+      Array.isArray(stored.unsaved) &&
+      [...stored.unsaved, stored.current ?? emptyDraft].every(isDraft),
   )
   // Solo le bozze aperte con un clic prendono il focus, non quelle ripristinate.
   const [focusId, setFocusId] = useState<string | null>(null)
