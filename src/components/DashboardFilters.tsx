@@ -11,10 +11,15 @@ export function DashboardFilters({
   crm,
   filters,
   onChange,
+  label = 'Filtri della Dashboard',
+  withWeeks = false,
 }: {
   crm: Crm
   filters: Filters
   onChange: (filters: Filters) => void
+  label?: string
+  /** Solo il Report lavora per settimane */
+  withWeeks?: boolean
 }) {
   const { period } = filters
   const [from = '', to = ''] = period.key.split('/')
@@ -22,7 +27,7 @@ export function DashboardFilters({
     onChange({ ...filters, period: { kind: 'intervallo', key: `${a}/${b}` } })
 
   return (
-    <div className="filters" role="group" aria-label="Filtri della Dashboard">
+    <div className="filters" role="group" aria-label={label}>
       <OwnerFilter
         salespeople={crm.salespeople}
         value={filters.owner}
@@ -65,11 +70,13 @@ export function DashboardFilters({
           })
         }
       >
-        {periodKinds.map((kind) => (
-          <option key={kind.id} value={kind.id}>
-            {kind.label}
-          </option>
-        ))}
+        {periodKinds
+          .filter((kind) => withWeeks || kind.id !== 'settimana')
+          .map((kind) => (
+            <option key={kind.id} value={kind.id}>
+              {kind.label}
+            </option>
+          ))}
       </select>
       {period.kind === 'intervallo' ? (
         <>

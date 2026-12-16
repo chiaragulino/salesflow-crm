@@ -25,7 +25,8 @@ import {
   stageReport,
 } from '../src/crm/analytics.ts'
 import { ALL_OWNERS, NO_OWNER } from '../src/crm/owners.ts'
-import { currentPeriod, inPeriod, periodLabel, periodsSince } from '../src/crm/periods.ts'
+import { currentPeriod, inPeriod, periodLabel, periodRange, periodsSince, previousPeriod } from '../src/crm/periods.ts'
+import { advancedDeals, lossesByReason, reportMetrics, weeksUntil } from '../src/crm/report.ts'
 import { scoreContact, scoreOpportunity } from '../src/crm/scoring.ts'
 import { createDemoData } from '../src/crm/seed.ts'
 import {
@@ -426,6 +427,38 @@ test('mese, trimestre e anno includono le date giuste', () => {
   assert.deepEqual(periodsSince('anno', []), [currentPeriod('anno')])
 })
 
+test('la settimana va da lunedì a domenica, anche a cavallo di mesi e anni', () => {
+  const week = (key: string) => ({ kind: 'settimana', key }) as const
+  assert.deepEqual(periodRange(week('2026-12-28')), { from: '2026-12-28', to: '2027-01-03' })
+  assert.deepEqual(['2026-12-27', '2026-12-28', '2027-01-03', '2027-01-04'].map((date) => inPeriod(week('2026-12-28'), date)), [false, true, true, false])
+  assert.deepEqual(['2026-12-14', '2026-11-30', '2026-12-28'].map((key) => periodLabel(week(key))), ['14 - 20 dic 2026', '30 nov - 6 dic 2026', '28 dic 2026 - 3 gen 2027'])
+
+  // Quella attuale parte di lunedì e contiene oggi; l'elenco è continuo.
+  const current = currentPeriod('settimana')
+  assert.equal(new Date(current.key).getUTCDay(), 1)
+  assert.ok(inPeriod(current, dateFromToday(0)))
+  const list = periodsSince('settimana', [dateFromToday(-20)])
+  assert.deepEqual(list[0], current)
+  assert.ok(list.every((item, index) => item.key === addDays(current.key, -7 * index)))
+  assert.ok(inPeriod(list[list.length - 1], dateFromToday(-20)))
+  assert.deepEqual(weeksUntil(current, 8).map((item) => item.key), [7, 6, 5, 4, 3, 2, 1, 0].map((n) => addDays(current.key, -7 * n)))
+  assert.equal(weeksUntil(week('2025-03-03'), 8).length, 8)
+})
+
+test('il confronto usa il periodo precedente, o gli stessi giorni se è in corso', () => {
+  const before = (kind: 'settimana' | 'mese' | 'trimestre' | 'anno' | 'intervallo' | 'sempre', key: string) => previousPeriod({ kind, key })?.key ?? null
+  assert.equal(before('settimana', '2025-01-06'), '2024-12-30/2025-01-05')
+  assert.equal(before('mese', '2025-03'), '2025-02-01/2025-02-28')
+  assert.equal(before('trimestre', '2025-T1'), '2024-10-01/2024-12-31')
+  assert.equal(before('anno', '2025'), '2024-01-01/2024-12-31')
+  assert.equal(before('intervallo', '2025-01-11/2025-01-20'), '2025-01-01/2025-01-10')
+  for (const key of ['/2025-01-20', '2025-01-20/']) assert.equal(before('intervallo', key), null)
+  assert.equal(before('sempre', ''), null)
+
+  const monday = currentPeriod('settimana').key
+  assert.equal(before('settimana', monday), `${addDays(monday, -7)}/${dateFromToday(-7)}`)
+})
+
 // Dati minimi e con date fisse, per calcolare i risultati attesi a mano.
 function smallData(): CrmData {
   const demo = createDemoData()
@@ -453,7 +486,52 @@ function smallData(): CrmData {
     ],
   }
 }
-const during = (kind: 'mese' | 'trimestre' | 'anno' | 'intervallo', key: string) => ({ ...noFilters, period: { kind, key } })
+const during = (kind: 'settimana' | 'mese' | 'trimestre' | 'anno' | 'intervallo', key: string) => ({ ...noFilters, period: { kind, key } })
+
+test('avanzate: contano una volta, solo se aperte e più avanti di prima', () => {
+  const [a, b, c, d, e] = smallData().opportunities
+  const history = (...entries: [Opportunity['stage'], string][]) => entries.map(([stage, from]) => ({ stage, from }))
+  const data: CrmData = {
+    ...smallData(),
+    opportunities: [
+      // Due passi nella stessa settimana: una sola trattativa avanzata.
+      { ...a, stageHistory: history(['nuovo-lead', '2025-01-10'], ['qualificazione', '2025-03-04'], ['negoziazione', '2025-03-06']) },
+      // Avanti e poi indietro: alla fine non è avanzata.
+      { ...b, stageHistory: history(['qualificazione', '2025-01-10'], ['proposta-inviata', '2025-03-04'], ['qualificazione', '2025-03-07']) },
+      // Vinta nella settimana: conta tra le vinte, non tra le avanzate.
+      { ...c, closedOn: '2025-03-05', stageHistory: history(['nuovo-lead', '2025-01-01'], ['vinto', '2025-03-05']) },
+      // Vinta dopo: in quella settimana era ancora aperta ed è avanzata.
+      { ...d, createdOn: '2025-03-03', stageHistory: history(['nuovo-lead', '2025-03-03'], ['primo-contatto', '2025-03-09'], ['vinto', '2025-04-10']) },
+      // Senza storico non si può dire.
+      { ...e, stageHistory: [] },
+    ],
+  }
+  const ids = (key: string, owner = ALL_OWNERS) => advancedDeals(data, { ...during('settimana', key), owner }).map((item) => item.id)
+  assert.deepEqual(ids('2025-03-03').sort(), ['aperta1', 'vinta2'])
+  assert.deepEqual(ids('2025-03-10'), [])
+  assert.deepEqual(ids('2025-03-03', 's2'), [])
+  assert.equal(reportMetrics(data, during('settimana', '2025-03-03')).won, 1)
+})
+
+test('il report per commerciale somma al totale e i motivi di perdita alle perse', () => {
+  const data = createDemoData()
+  for (const kind of ['settimana', 'mese', 'anno', 'sempre'] as const) {
+    const filters = { ...noFilters, period: currentPeriod(kind) }
+    const total = reportMetrics(data, filters)
+    const people = [...data.salespeople.map((item) => item.id), NO_OWNER].map((owner) => reportMetrics(data, { ...filters, owner }))
+    for (const key of ['created', 'advanced', 'won', 'wonValue', 'lost', 'lostValue', 'open', 'openValue'] as const) {
+      assert.equal(people.reduce((sum, item) => sum + item[key], 0), total[key], key)
+    }
+    const reasons = lossesByReason(selectDeals(data, filters).lost)
+    assert.equal(reasons.reduce((sum, item) => sum + item.count, 0), total.lost)
+    assert.equal(reasons.reduce((sum, item) => sum + item.value, 0), total.lostValue)
+  }
+  const [lost] = data.opportunities.filter((item) => item.stage === 'perso')
+  assert.deepEqual(
+    lossesByReason([{ ...lost, value: 1, lossReason: 'Prezzo' }, { ...lost, value: 2, lossReason: ' prezzo ' }, { ...lost, value: 9, lossReason: '' }]),
+    [{ reason: 'Prezzo', count: 2, value: 3 }, { reason: 'Motivo non indicato', count: 1, value: 9 }],
+  )
+})
 
 test('gli indicatori corrispondono ai calcoli fatti a mano', () => {
   assert.deepEqual(metricsOf(smallData(), { ...noFilters, owner: 's1' }), {

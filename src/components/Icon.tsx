@@ -1,6 +1,7 @@
 /** Tracciati su una griglia di 24, disegnati con lo stesso spessore. */
 const paths = {
   dashboard: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
+  report: 'M4 20h16M7 16v-5M12 16V5M17 16V9',
   deals: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
   contact: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c0-3.5 3-5 7-5s7 1.5 7 5',
   company: 'M5 20V4h9v16M14 9h5v11M3 20h18M8 8h3M8 12h3M8 16h3',

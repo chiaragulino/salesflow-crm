@@ -1,6 +1,7 @@
-import { addDays, dateFromToday, formatDate } from './model.ts'
+import { addDays, dateFromToday, daysBetween, formatDate } from './model.ts'
 
 export const periodKinds = [
+  { id: 'settimana', label: 'Settimana' },
   { id: 'mese', label: 'Mese' },
   { id: 'trimestre', label: 'Trimestre' },
   { id: 'anno', label: 'Anno' },
@@ -11,7 +12,7 @@ export const periodKinds = [
 export type PeriodKind = (typeof periodKinds)[number]['id']
 
 /**
- * `key` identifica il periodo: "2026-12", "2026-T4", "2026", oppure
+ * `key` identifica il periodo: "2026-12-14" (il lunedì della settimana), "2026-12", "2026-T4", "2026", oppure
  * "2026-01-15/2026-03-10" per un intervallo, dove ogni estremo può mancare.
  */
 export type Period = { kind: PeriodKind; key: string }
@@ -22,6 +23,10 @@ const NO_END = '9999-12-31'
 
 function periodKey(kind: PeriodKind, date: string) {
   const year = date.slice(0, 4)
+  if (kind === 'settimana') {
+    // Giorni passati dal lunedì: getUTCDay() vale 0 la domenica.
+    return addDays(date, -((new Date(date).getUTCDay() + 6) % 7))
+  }
   if (kind === 'mese') return date.slice(0, 7)
   if (kind === 'trimestre') {
     return `${year}-T${Math.ceil(Number(date.slice(5, 7)) / 3)}`
@@ -38,6 +43,7 @@ export function currentPeriod(kind: PeriodKind): Period {
 /** Primo e ultimo giorno compresi; `from` vuoto = senza inizio. */
 export function periodRange({ kind, key }: Period): { from: string; to: string } {
   if (kind === 'sempre') return { from: '', to: NO_END }
+  if (kind === 'settimana') return { from: key, to: addDays(key, 6) }
   if (kind === 'anno') return { from: `${key}-01-01`, to: `${key}-12-31` }
   if (kind === 'intervallo') {
     const [a, b] = key.split('/')
@@ -52,6 +58,25 @@ export function periodRange({ kind, key }: Period): { from: string; to: string }
     // Giorno zero del mese seguente = ultimo giorno di questo mese.
     to: new Date(Date.UTC(Number(year), lastMonth, 0)).toISOString().slice(0, 10),
   }
+}
+
+/**
+ * Periodo con cui confrontare: quello appena prima, della stessa durata. Se il
+ * periodo è in corso si ferma allo stesso giorno, per non mettere a confronto
+ * pochi giorni con un periodo intero. null se manca un inizio o una fine.
+ */
+export function previousPeriod(period: Period): Period | null {
+  const { from, to } = periodRange(period)
+  const today = dateFromToday(0)
+  if (!from || to === NO_END || from > today) return null
+  const end = addDays(from, -1)
+  const start =
+    period.kind === 'intervallo'
+      ? addDays(from, -daysBetween(from, to) - 1)
+      : periodRange({ kind: period.kind, key: periodKey(period.kind, end) }).from
+  const sameDay = addDays(start, daysBetween(from, today))
+  const last = today < to && sameDay < end ? sameDay : end
+  return { kind: 'intervallo', key: `${start}/${last}` }
 }
 
 export function inPeriod(period: Period, date: string | null) {
@@ -74,6 +99,12 @@ export function periodLabel(period: Period) {
   if (kind === 'mese') return formatMonth(key, 'long')
   if (kind === 'trimestre') return `${key.slice(-1)}° trimestre ${key.slice(0, 4)}`
   const { from, to } = periodRange(period)
+  if (kind === 'settimana') {
+    // Si scrive solo ciò che cambia: "14 - 20 dic 2026", "30 nov - 6 dic 2026".
+    const parts = formatDate(from).split(' ')
+    const kept = from.slice(0, 7) === to.slice(0, 7) ? 1 : from.slice(0, 4) === to.slice(0, 4) ? 2 : 3
+    return `${parts.slice(0, kept).join(' ')} - ${formatDate(to)}`
+  }
   if (from && to !== NO_END) return `dal ${formatDate(from)} al ${formatDate(to)}`
   if (from) return `dal ${formatDate(from)}`
   return to === NO_END ? 'tutto il periodo' : `fino al ${formatDate(to)}`
@@ -84,6 +115,13 @@ export function periodsSince(kind: PeriodKind, dates: string[]): Period[] {
   const today = dateFromToday(0)
   const first = dates.reduce((min, date) => (date < min ? date : min), today)
   const keys = new Set<string>()
+  if (kind === 'settimana') {
+    const oldest = periodKey(kind, first)
+    for (let key = periodKey(kind, today); key >= oldest; key = addDays(key, -7)) {
+      keys.add(key)
+    }
+    return [...keys].map((key) => ({ kind, key }))
+  }
   let year = Number(today.slice(0, 4))
   let month = Number(today.slice(5, 7))
   for (;;) {

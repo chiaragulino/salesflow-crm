@@ -108,7 +108,7 @@ da quel momento non segue più la fase, finché la trattativa non si chiude.
 Tutti i calcoli sono in `src/crm/analytics.ts` e partono dalle
 trattative. Le trattative contano per il loro responsabile, non per quello del
 contatto. I filtri (commerciale, fase, stato, periodo) valgono per tutta la
-Dashboard.
+pagina, sia in Dashboard sia nel Report settimanale.
 
 | Indicatore | Regola |
 |---|---|
@@ -119,9 +119,15 @@ Dashboard.
 | Tasso di successo | vinte / (vinte + perse) × 100; "n.d." senza concluse o filtrando per fase o stato |
 | Valore medio | media di aperte, vinte e perse considerate |
 | Ciclo di vendita | giorni medi da creazione a chiusura di vinte e perse |
+| Avanzate | ancora aperte alla fine del periodo e in una fase più avanti che all'inizio, o alla creazione se nate nel periodo; ognuna conta una volta |
 | Giorni medi per fase | media di ogni passaggio registrato; per la fase attuale, fino a oggi |
 
 Il valore vinto non è il fatturato incassato: mancano dati su fatture e pagamenti.
+
+Il Report (`src/crm/report.ts`) si apre sulla settimana corrente, da lunedì a
+domenica, e confronta il periodo con quello precedente della stessa durata. Se il
+periodo è in corso, il confronto usa solo gli stessi giorni. La pipeline aperta
+non si confronta: il suo valore nei giorni passati non viene conservato.
 
 Colli di bottiglia, con soglie modificabili nella Dashboard e salvate nella
 chiave `salesflow-soglie-inattivita`:

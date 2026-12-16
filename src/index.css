@@ -630,6 +630,30 @@ dialog h2 {
   color: var(--text);
 }
 
+.section-title {
+  margin: 24px 0 12px;
+  font-size: 16px;
+}
+
+/* Otto indicatori: due righe complete da quattro. */
+.report-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+main > .report-panels {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  margin-top: 16px;
+}
+
+.report-panels h2 {
+  margin-bottom: 4px;
+}
+
+tr.current td {
+  background: var(--accent-bg);
+  color: var(--text-strong);
+}
+
 .panels {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
@@ -1011,6 +1035,10 @@ a.button:hover {
 
   nav a {
     padding: 8px;
+  }
+
+  .report-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .wide-only {

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import {
   bottlenecks,
-  defaultThresholds,
   formatDays,
   stageReport,
 } from '../crm/analytics.ts'
@@ -10,7 +9,7 @@ import { companyName } from '../crm/companies.ts'
 import { daysSince, formatDate, formatEuro, ownerName, stageInfo } from '../crm/model.ts'
 import type { Opportunity } from '../crm/model.ts'
 import type { Crm } from '../crm/useCrm.ts'
-import { usePersistentState } from '../usePersistentState.ts'
+import { useThresholds } from '../useThresholds.ts'
 
 /** Dove si bloccano le trattative: ogni elenco dichiara la regola che usa. */
 export function Bottlenecks({
@@ -23,14 +22,7 @@ export function Bottlenecks({
   deals: ReturnType<typeof selectDeals>
   onOpenDeal: (id: string) => void
 }) {
-  const [thresholds, setThresholds] = usePersistentState(
-    'salesflow-soglie-inattivita',
-    defaultThresholds,
-    (stored) =>
-      [stored.inactivityDays, stored.stageDays].every(
-        (days) => days >= 1 && days <= 365,
-      ),
-  )
+  const [thresholds, setThresholds] = useThresholds()
   const { inactive, longInStage, late, unknown, owners } = bottlenecks(
     crm,
     deals.open,

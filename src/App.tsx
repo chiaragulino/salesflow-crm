@@ -7,12 +7,14 @@ import { DataBackup } from './components/DataBackup.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { Icon } from './components/Icon.tsx'
 import { Pipeline } from './components/Pipeline.tsx'
+import { Report } from './components/Report.tsx'
 import { RepairList } from './components/RepairList.tsx'
 import { Salespeople } from './components/Salespeople.tsx'
 import { useCrm } from './crm/useCrm.ts'
 
 const sections = [
-  { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', group: '' },
+  { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', group: 'Attività' },
+  { id: 'report', label: 'Report settimanale', icon: 'report', group: 'Attività' },
   { id: 'trattative', label: 'Trattative', icon: 'deals', group: 'Vendite' },
   { id: 'contatti', label: 'Contatti', icon: 'contact', group: 'Vendite' },
   { id: 'aziende', label: 'Aziende', icon: 'company', group: 'Vendite' },
@@ -21,7 +23,7 @@ const sections = [
   { id: 'dati', label: 'Dati e copie', icon: 'data', group: 'Gestione' },
 ] as const
 
-const groups = ['', 'Vendite', 'Strumenti', 'Gestione'] as const
+const groups = ['Attività', 'Vendite', 'Strumenti', 'Gestione'] as const
 
 function sectionFromHash() {
   const hash = window.location.hash.slice(1)
@@ -51,7 +53,7 @@ function App() {
         <nav aria-label="Sezioni principali">
           {groups.map((group) => (
             <div key={group} className="nav-group">
-              {group && <span className="nav-title">{group}</span>}
+              <span className="nav-title">{group}</span>
               {sections
                 .filter((section) => section.group === group)
                 .map((section) => (
@@ -96,6 +98,8 @@ function App() {
         <ErrorBoundary key={current.id}>
           {current.id === 'dashboard' ? (
             <Dashboard crm={crm} />
+          ) : current.id === 'report' ? (
+            <Report crm={crm} />
           ) : current.id === 'aziende' ? (
             <Companies crm={crm} />
           ) : current.id === 'contatti' ? (
