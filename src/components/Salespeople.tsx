@@ -35,100 +35,100 @@ export function Salespeople({ crm }: { crm: Crm }) {
           </p>
         </div>
         <button className="primary" onClick={() => setEditing('new')}>
-          Nuovo commerciale
+          + Nuovo commerciale
         </button>
       </div>
-      <FilterChips
-        label="Filtra per stato"
-        options={[
-          { id: 'attivi', label: 'Attivi', count: active.length },
-          {
-            id: 'disattivati',
-            label: 'Disattivati',
-            count: crm.salespeople.length - active.length,
-          },
-          { id: 'tutti', label: 'Tutti', count: crm.salespeople.length },
-        ]}
-        value={status}
-        onChange={setStatus}
-      />
+      <div className="card list">
+        <FilterChips
+          label="Filtra per stato"
+          options={[
+            { id: 'attivi', label: 'Attivi', count: active.length },
+            {
+              id: 'disattivati',
+              label: 'Disattivati',
+              count: crm.salespeople.length - active.length,
+            },
+            { id: 'tutti', label: 'Tutti', count: crm.salespeople.length },
+          ]}
+          value={status}
+          onChange={setStatus}
+        />
 
-      {rows.length === 0 ? (
-        <p className="empty">
-          {crm.salespeople.length === 0
-            ? 'Non ci sono commerciali. Aggiungi il primo.'
-            : 'Nessun commerciale in questo elenco.'}
-        </p>
-      ) : (
-        <div className="card table-card">
-          <table>
-            <thead>
-              <tr>
-                <th>Commerciale</th>
-                <th>Stato</th>
-                <th className="wide-only number">Contatti assegnati</th>
-                <th className="wide-only number">Trattative aperte</th>
-                <th className="number">Azioni</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((item) => {
-                const { contacts, open } = metricsOf(crm, {
-                  ...noFilters,
-                  owner: item.id,
-                })
-                return (
-                  <tr key={item.id}>
-                    <td>
-                      <button className="link" onClick={() => setEditing(item.id)}>
-                        {item.name}
-                      </button>
-                      <div className="email">{item.email}</div>
-                    </td>
-                    <td>{item.active ? 'Attivo' : 'Disattivato'}</td>
-                    <td className="wide-only number">{contacts}</td>
-                    <td className="wide-only number">{open}</td>
-                    <td className="number">
-                      <div className="row-actions">
-                      <button
-                        aria-label={`Trattative e attività di ${item.name}`}
-                        onClick={() => setShownId(item.id)}
-                      >
-                        Consulta
-                      </button>
-                      {item.active ? (
-                        <ConfirmButton
-                          label="Disattiva"
-                          ariaLabel={`Disattiva ${item.name}`}
-                          question={
-                            contacts + open === 0
-                              ? 'Nessun contatto o trattativa aperta assegnati.'
-                              : `Contatti: ${contacts}, trattative aperte: ${open}. Restano assegnati finché non li cambi.`
-                          }
-                          confirmLabel="Sì, disattiva"
-                          onConfirm={() =>
-                            crm.saveSalesperson({ ...item, active: false })
-                          }
-                        />
-                      ) : (
-                        <button
-                          aria-label={`Riattiva ${item.name}`}
-                          onClick={() =>
-                            crm.saveSalesperson({ ...item, active: true })
-                          }
-                        >
-                          Riattiva
+        {rows.length === 0 ? (
+          <p className="empty-list">
+            {crm.salespeople.length === 0
+              ? 'Non ci sono commerciali. Aggiungi il primo.'
+              : 'Nessun commerciale in questo elenco.'}
+          </p>
+        ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Commerciale</th>
+                  <th>Stato</th>
+                  <th className="wide-only number">Contatti assegnati</th>
+                  <th className="wide-only number">Trattative aperte</th>
+                  <th className="number">Azioni</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((item) => {
+                  const { contacts, open } = metricsOf(crm, {
+                    ...noFilters,
+                    owner: item.id,
+                  })
+                  return (
+                    <tr key={item.id}>
+                      <td>
+                        <button className="link" onClick={() => setEditing(item.id)}>
+                          {item.name}
                         </button>
-                      )}
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                        <div className="email">{item.email}</div>
+                      </td>
+                      <td>{item.active ? 'Attivo' : 'Disattivato'}</td>
+                      <td className="wide-only number">{contacts}</td>
+                      <td className="wide-only number">{open}</td>
+                      <td className="number">
+                        <div className="row-actions">
+                        <button
+                          aria-label={`Trattative e attività di ${item.name}`}
+                          onClick={() => setShownId(item.id)}
+                        >
+                          Consulta
+                        </button>
+                        {item.active ? (
+                          <ConfirmButton
+                            label="Disattiva"
+                            ariaLabel={`Disattiva ${item.name}`}
+                            question={
+                              contacts + open === 0
+                                ? 'Nessun contatto o trattativa aperta assegnati.'
+                                : `Contatti: ${contacts}, trattative aperte: ${open}. Restano assegnati finché non li cambi.`
+                            }
+                            confirmLabel="Sì, disattiva"
+                            onConfirm={() =>
+                              crm.saveSalesperson({ ...item, active: false })
+                            }
+                          />
+                        ) : (
+                          <button
+                            aria-label={`Riattiva ${item.name}`}
+                            onClick={() =>
+                              crm.saveSalesperson({ ...item, active: true })
+                            }
+                          >
+                            Riattiva
+                          </button>
+                        )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+        )}
+      </div>
 
       {shown && (
         <div className="card shown-person">

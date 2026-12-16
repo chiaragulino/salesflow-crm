@@ -4,7 +4,6 @@ import {
   isClosingSoon,
   isLate,
   isOpen,
-  stageInfo,
 } from './model.ts'
 import type { Contact, CrmData, Opportunity } from './model.ts'
 import { getPreferences } from './preferences.ts'
@@ -63,43 +62,35 @@ function advise(opportunity: Opportunity, contact: Contact): Advice {
     }
   }
   switch (opportunity.stage) {
-    case 'nuovo-lead':
+    case 'nuovo':
       return {
         action: 'Fissa una prima chiamata',
         reason: 'La trattativa è nuova e va ancora qualificata.',
         emailType: 'presentazione',
         priority: 3,
       }
-    case 'qualificazione':
+    case 'qualificato':
       return {
         action: 'Raccogli le esigenze',
-        reason: 'La trattativa è in qualificazione.',
+        reason: 'Il contatto è qualificato: servono le esigenze per il preventivo.',
         emailType: 'esigenze',
         priority: 3,
       }
-    case 'primo-contatto':
+    case 'preventivo-da-preparare':
       return {
-        action: 'Proponi un appuntamento',
-        reason: 'Il primo contatto è avvenuto, manca un appuntamento.',
-        emailType: 'appuntamento',
-        priority: 3,
-      }
-    case 'appuntamento':
-      return {
-        action: "Prepara l'appuntamento",
-        reason: "L'appuntamento è fissato: servono le esigenze del cliente.",
+        action: 'Prepara e invia il preventivo',
+        reason: 'Il preventivo non è ancora stato inviato.',
         emailType: 'esigenze',
         priority: 3,
       }
-    case 'proposta-inviata':
-    case 'demo-offerta':
+    case 'preventivo-inviato':
       return {
         action: 'Chiedi un riscontro',
-        reason: `La trattativa è in fase ${stageInfo(opportunity.stage).label}.`,
+        reason: 'Il preventivo è stato inviato.',
         emailType: 'riscontro',
         priority: 3,
       }
-    case 'contratto':
+    case 'contratto-inviato':
       return {
         action: 'Segui la firma del contratto',
         reason: 'Il contratto è in attesa di firma.',
@@ -108,8 +99,8 @@ function advise(opportunity: Opportunity, contact: Contact): Advice {
       }
     default:
       return {
-        action: 'Concorda i punti ancora aperti',
-        reason: 'La trattativa è in negoziazione.',
+        action: 'Prepara e invia il contratto',
+        reason: 'Il contratto non è ancora stato inviato.',
         emailType: 'dettagli',
         priority: 3,
       }

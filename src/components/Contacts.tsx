@@ -75,7 +75,7 @@ export function Contacts({ crm }: { crm: Crm }) {
         subtitle={`Attivi ${active.length}${unassigned > 0 ? `, senza commerciale ${unassigned}` : ''}. In ordine di punteggio.`}
       >
         <button className="primary" onClick={() => setEditing('new')}>
-          Nuovo contatto
+          + Nuovo contatto
         </button>
       </PageHead>
 
@@ -129,6 +129,9 @@ export function Contacts({ crm }: { crm: Crm }) {
                 <th className="wide-only">Ultimo contatto</th>
                 <th className="wide-only number">Trattative aperte</th>
                 <th className="number">Punteggio</th>
+                <th className="wide-only row-end">
+                  <span className="hidden-text">Azioni</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -174,6 +177,14 @@ export function Contacts({ crm }: { crm: Crm }) {
                     <div className={`level ${score.level.toLowerCase()}`}>
                       {score.level}
                     </div>
+                  </td>
+                  <td className="wide-only row-end">
+                    <button
+                      aria-label={`Apri la scheda di ${contact.name}`}
+                      onClick={() => setEditing(contact.id)}
+                    >
+                      Apri
+                    </button>
                   </td>
                 </tr>
               ))}

@@ -55,7 +55,7 @@ export function Companies({ crm }: { crm: Crm }) {
         subtitle={`Attive ${active.length}${unassigned > 0 ? `, senza commerciale ${unassigned}` : ''}. In ordine alfabetico.`}
       >
         <button className="primary" onClick={() => setEditing('new')}>
-          Nuova azienda
+          + Nuova azienda
         </button>
       </PageHead>
 
@@ -131,6 +131,9 @@ export function Companies({ crm }: { crm: Crm }) {
                 <th className="wide-only number">Contatti</th>
                 <th className="number">Trattative aperte</th>
                 <th className="wide-only number">Valore vinto</th>
+                <th className="wide-only row-end">
+                  <span className="hidden-text">Azioni</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -167,6 +170,14 @@ export function Companies({ crm }: { crm: Crm }) {
                   </td>
                   <td className="wide-only number">
                     <strong>{formatEuro(totalValue(won))}</strong>
+                  </td>
+                  <td className="wide-only row-end">
+                    <button
+                      aria-label={`Apri la scheda di ${company.name}`}
+                      onClick={() => setEditing(company.id)}
+                    >
+                      Apri
+                    </button>
                   </td>
                 </tr>
               ))}

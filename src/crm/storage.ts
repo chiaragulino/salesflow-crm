@@ -3,7 +3,6 @@ import {
   dateFromToday,
   isOpen,
   sources,
-  stageInfo,
   stages,
 } from './model.ts'
 import { findCompany, newCompany } from './companies.ts'
@@ -20,6 +19,8 @@ import type {
   Salesperson,
   Stage,
 } from './model.ts'
+import { convertStages, oldStage } from './oldStages.ts'
+import type { OldStage } from './oldStages.ts'
 import { repair } from './repair.ts'
 import type { Note, Raw } from './repair.ts'
 import {
@@ -34,9 +35,15 @@ import {
 /** Versioni precedenti: si leggono una volta e non si modificano mai. */
 export const V1_KEY = 'salesflow-crm-v1'
 export const V2_KEY = 'salesflow-crm-v2'
+/** Ultimi dati con le otto fasi di prima. */
+export const V3_KEY = 'salesflow-crm-v3'
 /** Versione dei dati attuali, scritta anche nei dati e nelle copie. */
-export const VERSION = 3
-export const DATA_KEY = 'salesflow-crm-v3'
+export const VERSION = 4
+export const DATA_KEY = 'salesflow-crm-v4'
+/*
+ * Le copie tengono il nome che avevano con la versione 3: cambiarlo farebbe
+ * perdere quelle già salvate, per esempio l'ultima unione da annullare.
+ */
 /** Copia dei dati illeggibili, per non sovrascriverli. */
 export const DAMAGED_KEY = 'salesflow-crm-v3-danneggiato'
 /** Copia dei dati con i prospect, se c'erano, prima che i post li sostituissero. */
@@ -48,7 +55,8 @@ export const BEFORE_MERGE_KEY = 'salesflow-crm-v3-prima-dell-unione'
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>
 
-const v1Stages: Record<string, Stage> = {
+/** Le fasi della v1 diventano quelle di prima, che poi convertStages aggiorna. */
+const v1Stages: Record<string, OldStage | 'vinto' | 'perso'> = {
   nuovo: 'nuovo-lead',
   qualificato: 'qualificazione',
   proposta: 'proposta-inviata',
@@ -109,7 +117,7 @@ function migrateV1(raw: Raw): Raw | null {
         product: '',
         value: Number(deal.value) || 0,
         stage,
-        probability: stageInfo(stage).probability,
+        probability: oldStage(stage)?.probability ?? (stage === 'vinto' ? 100 : 0),
         expectedClose: deal.expectedClose,
         notes: '',
       }
@@ -192,7 +200,7 @@ function readRaw(stored: Raw, note: Note): CrmData | null {
   if (!Array.isArray(stored.contacts) || !Array.isArray(stored.opportunities)) {
     return null
   }
-  const repaired = repair(stored, note)
+  const repaired = repair(convertStages(stored), note)
   const isOld = repaired.companies === undefined
   const raw = (isOld ? addCompanies(repaired) : repaired) as Raw & {
     companies: Company[]
@@ -261,7 +269,7 @@ function readRaw(stored: Raw, note: Note): CrmData | null {
             : { ownerId: contact?.ownerId ?? null, ownerInherited: true }
       const stage = stages.some(({ id }) => id === item.stage)
         ? item.stage
-        : 'nuovo-lead'
+        : stages[0].id
       return {
         ...item,
         ...ownership,
@@ -351,10 +359,12 @@ export function keepCopy(store: Store, key: string, text: string) {
  */
 export function openData(store: Store): Loaded {
   let current: string | null = null
+  let v3: string | null = null
   let v2: string | null = null
   let v1: string | null = null
   try {
     current = store.getItem(DATA_KEY)
+    v3 = store.getItem(V3_KEY)
     v2 = store.getItem(V2_KEY)
     v1 = store.getItem(V1_KEY)
   } catch {
@@ -379,19 +389,20 @@ export function openData(store: Store): Loaded {
     }
     keepCopy(store, DAMAGED_KEY, current)
     lost.push('I dati salvati erano illeggibili: ne è stata conservata una copia')
-    if (v2 !== null || v1 !== null) {
+    if (v3 !== null || v2 !== null || v1 !== null) {
       lost.push('Ripresi i dati della versione precedente: le ultime modifiche mancano')
     }
   }
 
   const rawV1 = parse(v1)
   const converted = rawV1 && migrateV1(rawV1)
-  const loaded = (v2 === null ? null : readText(v2)) ??
+  const loaded = (v3 === null ? null : readText(v3)) ??
+    (v2 === null ? null : readText(v2)) ??
     (converted && readText(JSON.stringify(converted))) ?? {
       data: createDemoData(),
       repairs: [],
     }
-  if (v2 !== null && readText(v2) === null) {
+  if ([v3, v2].some((text) => text !== null && readText(text) === null)) {
     lost.push('I dati della versione precedente erano illeggibili: restano salvati a parte')
   }
   saveData(store, loaded.data)

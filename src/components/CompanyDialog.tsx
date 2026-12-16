@@ -49,12 +49,33 @@ export function CompanyDialog({
     company?.id ?? '',
   )
   const used = contacts.length + opportunities.length + appointments.length > 0
+  const open = opportunities.filter(isOpen)
   const similar = similarCompanies(crm.companies, name, company?.id)
 
   return (
     <>
       <FormDialog
+        sheet
         title={company ? company.name : 'Nuova azienda'}
+        subtitle={
+          company && [company.industry, company.location].filter(Boolean).join(', ')
+        }
+        facts={
+          company && [
+            { label: 'Commerciale', value: ownerName(crm.salespeople, company.ownerId) },
+            { label: 'Contatti', value: String(contacts.length) },
+            {
+              label: 'Trattative aperte',
+              value: `${formatEuro(totalValue(open))} (${open.length})`,
+            },
+            {
+              label: 'Valore vinto',
+              value: formatEuro(
+                totalValue(opportunities.filter((item) => item.stage === 'vinto')),
+              ),
+            },
+          ]
+        }
         onClose={onClose}
         onDelete={company && !used ? () => crm.deleteCompany(company.id) : undefined}
         deleteWarning="L'azienda verrà eliminata. Non ha contatti, trattative né appuntamenti."
@@ -129,7 +150,7 @@ export function CompanyDialog({
                 </div>
               </section>
               <section className="detail">
-                <h3>Opportunità ({opportunities.length})</h3>
+                <h3>Trattative ({opportunities.length})</h3>
                 <p>
                   Aperte {formatEuro(totalValue(opportunities.filter(isOpen)))}, vinte{' '}
                   {formatEuro(
@@ -188,81 +209,89 @@ export function CompanyDialog({
           )
         }
       >
-        <div className="fields">
-          <label className="full">
-            Nome dell'azienda
-            <input
-              name="name"
-              required
-              pattern=".*\S.*"
-              value={name}
-              onChange={(event) => {
-                const text = event.target.value
-                const same = findCompany(crm.companies, text)
-                setName(text)
-                event.target.setCustomValidity(
-                  same && same.id !== company?.id
-                    ? "Esiste già un'azienda con questo nome."
-                    : '',
-                )
-              }}
-            />
-            {!company && similar.length > 0 && (
-              <span>
-                Somiglia a {similar.map((item) => item.name).join(', ')}: controlla
-                che non sia la stessa azienda.
-              </span>
-            )}
-          </label>
-          <label>
-            Settore
-            <input name="industry" defaultValue={company?.industry} />
-          </label>
-          <label>
-            Dimensione (dipendenti)
-            <select name="size" defaultValue={company?.size ?? ''}>
-              <option value="">Non indicata</option>
-              {company && company.size && !companySizes.includes(company.size) && (
-                <option>{company.size}</option>
-              )}
-              {companySizes.map((size) => (
-                <option key={size}>{size}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Sede
-            <input name="location" defaultValue={company?.location} />
-          </label>
-          <label>
-            Commerciale responsabile
-            <select
-              name="owner"
-              defaultValue={ownerToValue(company?.ownerId ?? null)}
-            >
-              <OwnerOptions
-                salespeople={crm.salespeople}
-                currentId={company?.ownerId}
+        <section className="detail">
+          <h3>Azienda</h3>
+          <div className="fields">
+            <label className="full">
+              Nome dell'azienda
+              <input
+                name="name"
+                required
+                pattern=".*\S.*"
+                value={name}
+                onChange={(event) => {
+                  const text = event.target.value
+                  const same = findCompany(crm.companies, text)
+                  setName(text)
+                  event.target.setCustomValidity(
+                    same && same.id !== company?.id
+                      ? "Esiste già un'azienda con questo nome."
+                      : '',
+                  )
+                }}
               />
-            </select>
-          </label>
-          <LinkField
-            name="website"
-            label="Sito web"
-            openLabel="Apri il sito"
-            error="Scrivi un indirizzo web valido, per esempio www.azienda.it."
-            defaultValue={company?.website}
-            toUrl={webUrl}
-          />
-          <LinkField
-            name="linkedin"
-            label="Pagina LinkedIn"
-            openLabel="Apri la pagina su LinkedIn"
-            error="Scrivi un indirizzo di linkedin.com."
-            defaultValue={company?.linkedin}
-            toUrl={linkedinUrl}
-          />
-        </div>
+              {!company && similar.length > 0 && (
+                <span>
+                  Somiglia a {similar.map((item) => item.name).join(', ')}: controlla
+                  che non sia la stessa azienda.
+                </span>
+              )}
+            </label>
+            <label>
+              Settore
+              <input name="industry" defaultValue={company?.industry} />
+            </label>
+            <label>
+              Dimensione (dipendenti)
+              <select name="size" defaultValue={company?.size ?? ''}>
+                <option value="">Non indicata</option>
+                {company && company.size && !companySizes.includes(company.size) && (
+                  <option>{company.size}</option>
+                )}
+                {companySizes.map((size) => (
+                  <option key={size}>{size}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Sede
+              <input name="location" defaultValue={company?.location} />
+            </label>
+            <label>
+              Commerciale responsabile
+              <select
+                name="owner"
+                defaultValue={ownerToValue(company?.ownerId ?? null)}
+              >
+                <OwnerOptions
+                  salespeople={crm.salespeople}
+                  currentId={company?.ownerId}
+                />
+              </select>
+            </label>
+          </div>
+        </section>
+        <section className="detail">
+          <h3>Presenza online</h3>
+          <div className="fields">
+            <LinkField
+              name="website"
+              label="Sito web"
+              openLabel="Apri il sito"
+              error="Scrivi un indirizzo web valido, per esempio www.azienda.it."
+              defaultValue={company?.website}
+              toUrl={webUrl}
+            />
+            <LinkField
+              name="linkedin"
+              label="Pagina LinkedIn"
+              openLabel="Apri la pagina su LinkedIn"
+              error="Scrivi un indirizzo di linkedin.com."
+              defaultValue={company?.linkedin}
+              toUrl={linkedinUrl}
+            />
+          </div>
+        </section>
       </FormDialog>
       {company && opened?.type === 'contact' && (
         <ContactDialog

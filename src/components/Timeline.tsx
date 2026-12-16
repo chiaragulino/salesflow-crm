@@ -73,9 +73,20 @@ export function Timeline({
       {entries.length === 0 ? (
         <p>Nessuna chiamata, attività o appuntamento registrati.</p>
       ) : (
-        <ul>
-          {[...planned, ...done].map((item) => item.content)}
-        </ul>
+        <>
+          {planned.length > 0 && (
+            <>
+              <h4>Da fare</h4>
+              <ul className="timeline planned">{planned.map((item) => item.content)}</ul>
+            </>
+          )}
+          {done.length > 0 && (
+            <>
+              <h4>Storico</h4>
+              <ul className="timeline">{done.map((item) => item.content)}</ul>
+            </>
+          )}
+        </>
       )}
       {opened && (
         <AppointmentDialog

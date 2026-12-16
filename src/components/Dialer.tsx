@@ -148,16 +148,18 @@ export function Dialer({ crm }: { crm: Crm }) {
       <div className="filters week-filters">
         <button
           aria-label="Settimana precedente"
+          title="Settimana precedente"
           onClick={() => setWeek(shiftWeek(week, -1))}
         >
-          Precedente
+          ←
         </button>
         <strong role="status">{periodLabel(week)}</strong>
         <button
           aria-label="Settimana successiva"
+          title="Settimana successiva"
           onClick={() => setWeek(shiftWeek(week, 1))}
         >
-          Successiva
+          →
         </button>
         <OwnerFilter salespeople={crm.salespeople} value={owner} onChange={setOwner} />
       </div>
@@ -171,7 +173,7 @@ export function Dialer({ crm }: { crm: Crm }) {
         ))}
       </dl>
 
-      <div className="stack">
+      <div className="today calls">
         <section className="card list" aria-labelledby="dialer-list">
           <h2 id="dialer-list">Da chiamare</h2>
           {view.toCall.length > 0 ? (

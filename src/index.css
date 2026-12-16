@@ -1,28 +1,35 @@
 /*
  * Sistema visivo condiviso.
- * Testi: 22 titolo di pagina, 16 sezione, 14 contenuto, 13 dettagli, 12 minimo.
+ * Testi: 24 titolo di pagina, 16 sezione, 14 contenuto, 13 dettagli, 12 minimo.
  * Spazi: 4, 8, 12, 16, 24, 32.
- * Colori: il verde solo per azione principale, voce attiva e grafici; ambra per
+ * Angoli: 12 riquadri, 8 comandi e schede, 6 etichette.
+ * Comandi: alti 36, oppure 32 nelle righe di tabelle ed elenchi.
+ * Pagina: titolo, descrizione, indicatori se servono, filtri, contenuto.
+ * Colori: il viola solo per azione principale, voce attiva e grafici; ambra per
  * ciò che richiede attenzione; rosso per errori ed eliminazioni.
  */
 :root {
-  --text: #4b5963;
-  --text-strong: #14212b;
-  --page: #f4f7f8;
+  --text: #514d5e;
+  --text-strong: #1d1830;
+  --muted: #67627a;
+  --page: #f7f6fa;
   --bg: #ffffff;
-  --surface: #eaf0f1;
-  --border: #d9e2e4;
-  --accent: #0b6b62;
-  --accent-bg: #dff0ed;
+  --surface: #f0eef5;
+  --border: #e2dfea;
+  --accent: #6246a8;
+  --accent-bg: #f0ebfa;
   --on-accent: #ffffff;
   --danger: #b3261e;
   --danger-bg: #fcebe9;
   --warning: #7d4a00;
   --warning-bg: #fcf1dc;
-  --nav: #10292f;
-  --nav-text: #bccdd0;
-  --nav-title: #8fa8ac;
-  --nav-active: #25474e;
+  --nav: #1e1633;
+  --nav-text: #c8c2da;
+  --nav-title: #a198bd;
+  --nav-active: #463677;
+  --nav-line: #2d2249;
+  --shadow: 0 1px 2px rgb(30 22 51 / 0.05);
+  --shadow-over: 0 12px 40px rgb(30 22 51 / 0.22);
 
   font: 14px/1.5 system-ui, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light dark;
@@ -32,21 +39,24 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #a9b7c0;
-    --text-strong: #eef3f5;
-    --page: #0d1417;
-    --bg: #151f24;
-    --surface: #1e2a30;
-    --border: #2d3b43;
-    --accent: #6fd0c4;
-    --accent-bg: #1b3b3a;
-    --on-accent: #0c2421;
+    --text: #b5b0c2;
+    --text-strong: #f2f0f7;
+    --muted: #9f99b0;
+    --page: #121018;
+    --bg: #1b1824;
+    --surface: #262231;
+    --border: #393447;
+    --accent: #b9a5f0;
+    --accent-bg: #32284f;
+    --on-accent: #1f1438;
     --danger: #ff9c93;
     --danger-bg: #3a1d1b;
     --warning: #f0b860;
     --warning-bg: #3a2d14;
-    --nav: #0a1b20;
-    --nav-active: #1c3a41;
+    --nav: #151022;
+    --nav-active: #3b2e60;
+    --nav-line: #261e3a;
+    --shadow: none;
   }
 }
 
@@ -77,15 +87,17 @@ body {
   flex-direction: column;
   height: 100svh;
   overflow-y: auto;
-  padding: 24px 12px 12px;
+  padding: 20px 12px 12px;
   background: var(--nav);
   color: var(--nav-text);
 }
 
 .brand {
   display: block;
+  margin-bottom: 4px;
   padding: 0 12px 16px;
-  font-size: 16px;
+  border-bottom: 1px solid var(--nav-line);
+  font-size: 17px;
   font-weight: 650;
   color: #ffffff;
 }
@@ -98,12 +110,13 @@ nav {
 
 .nav-group {
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 
 .nav-end {
   margin-top: auto;
   padding-top: 12px;
+  border-top: 1px solid var(--nav-line);
 }
 
 .nav-count {
@@ -245,8 +258,8 @@ nav a[aria-current='page'] .nav-count {
 }
 
 .segmented a[aria-current='page'] {
-  background: var(--nav);
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .segmented a:focus-visible {
@@ -460,8 +473,9 @@ nav a[aria-current='page'] .nav-count {
 }
 
 .nav-title {
-  padding: 16px 12px 4px;
+  padding: 18px 12px 6px;
   font-size: 12px;
+  font-weight: 600;
   color: var(--nav-title);
 }
 
@@ -477,12 +491,15 @@ nav a {
 }
 
 nav a:hover {
+  background: var(--nav-line);
   color: #ffffff;
 }
 
 nav a[aria-current='page'] {
   background: var(--nav-active);
+  box-shadow: inset 3px 0 0 #b9a5f0;
   color: #ffffff;
+  font-weight: 600;
 }
 
 nav a:focus-visible {
@@ -502,13 +519,15 @@ nav a:focus-visible {
 }
 
 main {
-  padding: 24px 32px 48px;
+  width: 100%;
+  max-width: 1440px;
+  padding: 28px 32px 48px;
 }
 
 h1 {
   margin: 0 0 4px;
-  font-size: 22px;
-  line-height: 1.2;
+  font-size: 24px;
+  line-height: 1.25;
   color: var(--text-strong);
 }
 
@@ -516,15 +535,19 @@ p {
   margin: 0;
 }
 
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.4;
+  color: var(--text-strong);
+}
+
 h2 {
   font-size: 16px;
 }
 
-h2,
 h3 {
-  margin: 0;
   font-size: 14px;
-  color: var(--text-strong);
 }
 
 strong {
@@ -545,11 +568,21 @@ textarea {
 }
 
 button {
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 button:hover {
   border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+:is(td, .agenda li, .detail li) > button:not(.link),
+:is(.row-actions, .detail li .item-actions) button:not(.link) {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
 }
 
 button:disabled {
@@ -562,12 +595,18 @@ button:disabled {
   outline-offset: 2px;
 }
 
+/* Titoli che ricevono il focus solo per chi usa un lettore di schermo. */
+:is(h2, h3)[tabindex='-1'] {
+  outline: none;
+}
+
 main a {
   color: var(--accent);
 }
 
 button.primary:hover {
   border-color: var(--text-strong);
+  background: var(--accent);
 }
 
 button.primary {
@@ -581,6 +620,11 @@ button.danger {
   color: var(--danger);
 }
 
+button.danger:hover {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
 button.link {
   min-height: 0;
   padding: 0;
@@ -588,9 +632,11 @@ button.link {
   background: none;
   font-weight: 600;
   text-align: left;
+  white-space: normal;
 }
 
 button.link:hover {
+  background: none;
   color: var(--accent);
   text-decoration: underline;
 }
@@ -607,12 +653,21 @@ td div button.link {
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+}
+
+.page-head > div:first-child {
+  max-width: 920px;
+}
+
+.page-head p::first-letter {
+  text-transform: uppercase;
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-bottom: 16px;
 }
@@ -639,14 +694,11 @@ main > .panels > * {
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg);
+  box-shadow: var(--shadow);
 }
 
 .card > h2 {
   margin-bottom: 8px;
-}
-
-.table-card {
-  padding-block: 4px;
 }
 
 .list {
@@ -654,21 +706,22 @@ main > .panels > * {
 }
 
 .list .filters {
-  align-items: center;
   margin-bottom: 12px;
 }
 
-.list td {
-  padding-block: 7px;
+.list .chips {
+  margin-bottom: 16px;
 }
 
 .list td > div {
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.45;
+  color: var(--muted);
 }
 
 .count {
   margin-left: auto;
+  color: var(--muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -738,19 +791,12 @@ main > .panels > * {
   }
 }
 
-:is(.table-card, .list) tbody tr:last-child td {
+.list tbody tr:last-child td {
   border-bottom: 0;
 }
 
-:is(.table-card, .list) tbody tr:hover {
+.list tbody tr:hover {
   background: color-mix(in srgb, var(--surface) 45%, transparent);
-}
-
-.stack {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  max-width: 860px;
 }
 
 .notice {
@@ -776,7 +822,7 @@ table {
 
 th,
 td {
-  padding: 10px 12px 10px 0;
+  padding: 11px 12px 11px 0;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
@@ -785,6 +831,55 @@ td {
 th {
   font-size: 13px;
   font-weight: 600;
+  color: var(--muted);
+}
+
+/* L'intestazione è una fascia: distingue i nomi delle colonne dai dati. */
+thead th {
+  padding-block: 8px;
+  background: var(--surface);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* Nei riquadri la tabella arriva ai bordi; il margine passa alle celle. */
+.card.list > table {
+  width: calc(100% + 40px);
+  margin-inline: -20px;
+}
+
+.card > table :is(th, td):first-child {
+  padding-left: 20px;
+}
+
+.card > table :is(th, td):last-child {
+  padding-right: 20px;
+}
+
+.card > table thead tr {
+  border-top: 1px solid var(--border);
+}
+
+.list tbody button.link {
+  color: var(--text-strong);
+}
+
+.list tbody td div button.link {
+  color: inherit;
+}
+
+.list tbody button.link:hover {
+  color: var(--accent);
+}
+
+/* La cella delle azioni resta allineata al centro della riga. */
+td.row-end,
+th.row-end {
+  width: 1%;
+  padding-left: 24px;
+  text-align: right;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
 .number {
@@ -805,70 +900,255 @@ th {
   color: var(--warning);
 }
 
+/* Le fasi vanno a capo invece di scorrere di lato: il numero ne dà l'ordine. */
 .board {
   display: grid;
-  grid-template-columns: repeat(10, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(250px, 30%)), 1fr));
   gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 12px;
+}
+
+.chips + :is(.board, .deals) {
+  margin-top: 12px;
 }
 
 .column {
-  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
   padding: 12px;
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   background: var(--surface);
 }
 
 .column.over {
+  border-color: var(--accent);
   background: var(--accent-bg);
 }
 
 .column header {
-  margin-bottom: 12px;
+  padding: 0 4px 4px;
+}
+
+.column h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.column .step {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.column .amount {
+  color: var(--text-strong);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.column .tally {
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.column .none {
+  padding: 8px 4px;
+  color: var(--muted);
   font-size: 13px;
 }
 
-.column h2 {
-  font-size: 14px;
+.deals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 8px;
 }
 
-.column h2 span {
-  font-weight: 400;
-}
-
-.column article {
-  margin-bottom: 8px;
+.deal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg);
+  box-shadow: var(--shadow);
   font-size: 13px;
+}
+
+.deal[draggable='true'] {
   cursor: grab;
 }
 
-.column article select {
-  width: 100%;
-  margin-top: 8px;
+.deal:hover {
+  border-color: var(--accent);
 }
 
+.deal .link {
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.deal .quiet-text {
+  color: var(--muted);
+}
+
+.deal-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.deal-value strong {
+  font-size: 15px;
+}
+
+/* Il comando resta in fondo anche se le schede vicine sono più alte. */
+.deal select {
+  width: 100%;
+  min-height: 32px;
+  margin-top: auto;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.deal p:last-of-type {
+  margin-bottom: 8px;
+}
+
+/* Finestra: testata e pulsanti restano fermi, scorre solo il contenuto. */
 dialog {
-  width: min(600px, calc(100vw - 24px));
+  width: min(620px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
-  padding: 24px;
+  padding: 0;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--bg);
+  box-shadow: var(--shadow-over);
   color: var(--text);
+  font-size: 14px;
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
 }
 
 dialog::backdrop {
-  background: rgb(10 20 25 / 0.5);
+  background: rgb(24 18 40 / 0.45);
 }
 
-dialog h2 {
-  margin-bottom: 16px;
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dialog-head h2 {
   font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.dialog-head p {
+  color: var(--muted);
+}
+
+.dialog-head button {
+  flex: none;
+  min-width: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.dialog-head button:hover {
+  background: var(--surface);
+}
+
+.dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px;
+}
+
+.dialog-foot {
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.dialog-foot .actions {
+  margin-top: 0;
+}
+
+.dialog-foot .confirm {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+/* Scheda di contatto, azienda o trattativa: pannello a destra, a tutta altezza. */
+dialog.sheet {
+  width: min(760px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+
+.sheet > .dialog-body,
+.sheet > .dialog-body > form {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.sheet > .dialog-body {
+  background: var(--page);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .fields {
@@ -889,23 +1169,6 @@ dialog h2 {
   width: 100%;
   min-width: 0;
   font-size: 14px;
-}
-
-.score {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  font-size: 13px;
-}
-
-.score h3 {
-  font-size: 14px;
-}
-
-.score ul {
-  margin: 8px 0;
-  padding: 0;
-  list-style: none;
 }
 
 .score li {
@@ -933,30 +1196,37 @@ dialog h2 {
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
+  gap: 1px;
+  overflow: hidden;
   margin: 0 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--border);
+  box-shadow: var(--shadow);
   font-variant-numeric: tabular-nums;
 }
 
 .stats > div {
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  padding: 14px 20px;
   background: var(--bg);
+}
+
+.stats dt {
+  font-size: 13px;
 }
 
 .stats dd {
   margin: 0;
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 650;
-  line-height: 1.3;
+  line-height: 1.35;
   color: var(--text-strong);
 }
 
 .stats .note {
   font-size: 13px;
   font-weight: 400;
-  color: var(--text);
+  color: var(--muted);
 }
 
 .section-title {
@@ -964,7 +1234,7 @@ dialog h2 {
   font-size: 16px;
 }
 
-/* Otto indicatori: due righe complete da quattro. */
+/* Cinque per riga: i dieci indicatori del Report riempiono due righe. */
 .report-stats {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
@@ -990,6 +1260,15 @@ tr.current td {
   align-items: start;
   gap: 16px;
   margin-bottom: 16px;
+}
+
+/* Nel Weekly Dialer la lista ha cinque colonne: le serve più spazio. */
+.today.calls {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 2fr);
+}
+
+.calls .row-actions {
+  flex-wrap: nowrap;
 }
 
 .today-side {
@@ -1024,6 +1303,11 @@ tr.current td {
   margin-top: 12px;
 }
 
+.agenda-group > p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .agenda-group + .agenda-group {
   margin-top: 16px;
   padding-top: 16px;
@@ -1040,7 +1324,7 @@ tr.current td {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 8px 0;
+  padding: 10px 0;
 }
 
 .agenda li > div {
@@ -1050,6 +1334,14 @@ tr.current td {
 
 .agenda :is(p, span) {
   font-size: 13px;
+}
+
+.agenda li p:not(.late) {
+  color: var(--muted);
+}
+
+.agenda li + li {
+  border-top: 1px solid var(--border);
 }
 
 .agenda li > span {
@@ -1063,7 +1355,7 @@ button.quiet {
 }
 
 .group-row th {
-  padding-top: 16px;
+  padding-top: 20px;
   color: var(--text-strong);
 }
 
@@ -1082,6 +1374,10 @@ button.quiet {
 /* Il primo motivo è il più urgente. */
 .reasons li:first-child {
   color: var(--text-strong);
+}
+
+.list > h2 {
+  margin-bottom: 12px;
 }
 
 .list > .hint {
@@ -1191,8 +1487,23 @@ main > .panels {
   font-size: 13px;
 }
 
+.sheet .detail {
+  margin: 0;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
 .detail h3 {
-  font-size: 14px;
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+
+.detail h4 {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .detail ul {
@@ -1201,10 +1512,46 @@ main > .panels {
   list-style: none;
 }
 
-.detail li,
-.score li {
+.detail li {
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
+}
+
+.detail li:last-child {
+  border-bottom: 0;
+}
+
+/* Una linea unisce gli eventi; il punto pieno indica ciò che è ancora da fare. */
+.detail .timeline li {
+  position: relative;
+  padding: 10px 0 10px 22px;
+  border-bottom: 0;
+}
+
+.timeline > li::before {
+  position: absolute;
+  inset: 0 auto 0 4px;
+  width: 1px;
+  background: var(--border);
+  content: '';
+}
+
+.timeline > li::after {
+  position: absolute;
+  top: 16px;
+  left: 0;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: var(--bg);
+  content: '';
+}
+
+.timeline.planned > li::after {
+  border-color: var(--accent);
+  background: var(--accent);
 }
 
 .score li > span {
@@ -1215,13 +1562,20 @@ main > .panels {
   cursor: pointer;
 }
 
+.detail dl {
+  display: grid;
+  grid-template-columns: minmax(110px, 180px) minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+
 .detail dt {
-  margin-top: 8px;
-  font-weight: 600;
+  color: var(--muted);
 }
 
 .detail dd {
   margin: 0;
+  color: var(--text-strong);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
@@ -1319,6 +1673,10 @@ a.button:hover {
   margin: 0 0 16px;
 }
 
+.fields + .fields {
+  margin-top: 14px;
+}
+
 .columns-chart > p {
   font-size: 13px;
 }
@@ -1366,6 +1724,14 @@ a.button:hover {
   overflow-x: auto;
 }
 
+.table-scroll :is(th, td):first-child {
+  padding-left: 12px;
+}
+
+.table-scroll :is(th, td):last-child {
+  padding-right: 12px;
+}
+
 .table-scroll .number {
   padding-left: 16px;
   white-space: nowrap;
@@ -1398,6 +1764,105 @@ a.button:hover {
 
 .owner-deals .link {
   color: var(--text-strong);
+}
+
+@media (max-width: 1300px) {
+  .today.calls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Sotto questa larghezza due colonne affiancate stringerebbero gli elenchi. */
+@media (max-width: 1100px) {
+  main {
+    padding-inline: 24px;
+  }
+
+  .today {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .report-team small {
+    display: block;
+  }
+
+  .report-team .number {
+    padding-left: 4px;
+  }
+}
+
+@media (max-width: 900px) {
+  .wide-only {
+    display: none;
+  }
+
+  .compact-info {
+    display: block;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  /* Dieci colonne non ci stanno: ogni commerciale diventa un gruppo di valori. */
+  .report-team :is(thead, tbody, tfoot) {
+    display: block;
+  }
+
+  .report-team tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 8px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .report-team thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    padding: 8px 12px;
+    background: var(--surface);
+  }
+
+  .report-team tr > :is(th, td) {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .report-team tr > :is(.number, :first-child, :last-child) {
+    padding: 0;
+  }
+
+  .report-team thead th:first-child {
+    display: none;
+  }
+
+  /* Qui l'ultima colonna visibile è un numero: le azioni sono nascoste. */
+  .card > table .number:not(:last-child) {
+    padding-right: 20px;
+  }
+
+  .report-team :is(tbody, tfoot) tr > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .report-team td[data-label]::before {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    content: attr(data-label);
+  }
+
+  .report-team small {
+    display: inline;
+  }
 }
 
 @media (max-width: 1020px) {
@@ -1464,7 +1929,13 @@ a.button:hover {
   }
 
   .brand {
+    margin: 0;
     padding: 0 8px 8px;
+    border: 0;
+  }
+
+  nav a[aria-current='page'] {
+    box-shadow: none;
   }
 
   nav {
@@ -1486,10 +1957,6 @@ a.button:hover {
     padding: 8px;
   }
 
-  .today {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .agenda li {
     flex-wrap: wrap;
   }
@@ -1502,24 +1969,89 @@ a.button:hover {
     flex: 1;
   }
 
-  .report-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .stats > div {
+    padding: 12px;
   }
 
-  .wide-only {
-    display: none;
+  .stats dd {
+    font-size: 20px;
+  }
+
+  .card.list > table {
+    width: calc(100% + 24px);
+    margin-inline: -12px;
+  }
+
+  .card > table :is(th, td):first-child {
+    padding-left: 12px;
+  }
+
+  .card > table :is(th, td):last-child {
+    padding-right: 12px;
+  }
+
+  .dialog-head,
+  .dialog-foot {
+    padding: 12px 16px;
+  }
+
+  .dialog-body {
+    padding: 16px;
+  }
+
+  .sheet > .dialog-body {
+    padding: 12px;
+  }
+
+  .sheet .detail,
+  .facts {
+    padding: 12px;
+  }
+
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .segmented a {
     min-height: 40px;
   }
 
-  .compact-info {
-    display: block;
-  }
-
   main {
     padding: 16px;
+  }
+
+  .table-scroll td {
+    font-size: 13px;
+  }
+
+  .table-scroll thead th {
+    font-size: 12px;
+    white-space: normal;
+    vertical-align: bottom;
+  }
+
+  .table-scroll .number {
+    padding-left: 4px;
+  }
+
+  .table-scroll thead .number {
+    white-space: normal;
+  }
+
+  .card > table .number:not(:last-child) {
+    padding-right: 12px;
+  }
+
+  .table-scroll :is(th, td) {
+    padding-right: 6px;
+  }
+
+  .table-scroll :is(th, td):first-child {
+    padding-left: 6px;
+  }
+
+  .table-scroll td:last-child:has(button) {
+    white-space: normal;
   }
 
   .card,

@@ -60,18 +60,6 @@ export function PostList({ crm, onOpen }: { crm: Crm; onOpen: (id: string) => vo
 
   return (
     <section className="card list post-list" aria-label="Contenuti">
-      <FilterChips<Status>
-        label="Filtra per stato"
-        options={[
-          { id: 'tutti' as const, label: 'Tutti', count: found.length },
-          ...postStatuses.map((item) => ({
-            ...item,
-            count: found.filter((other) => other.status === item.id).length,
-          })),
-        ]}
-        value={status}
-        onChange={setStatus}
-      />
       <div className="filters">
         <input
           type="search"
@@ -105,6 +93,18 @@ export function PostList({ crm, onOpen }: { crm: Crm; onOpen: (id: string) => vo
           {rows.length} di {crm.posts.length}
         </span>
       </div>
+      <FilterChips<Status>
+        label="Filtra per stato"
+        options={[
+          { id: 'tutti' as const, label: 'Tutti', count: found.length },
+          ...postStatuses.map((item) => ({
+            ...item,
+            count: found.filter((other) => other.status === item.id).length,
+          })),
+        ]}
+        value={status}
+        onChange={setStatus}
+      />
       {rows.length === 0 ? (
         <EmptyList
           isEmpty={crm.posts.length === 0}

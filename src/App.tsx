@@ -73,7 +73,7 @@ function App() {
   return (
     <div className="layout">
       <header className="sidebar">
-        <span className="brand">SalesFlow AI</span>
+        <span className="brand">SalesFlow CRM</span>
         <nav aria-label="Sezioni principali">
           {groups.map((group) => (
             <div key={group} className={group ? 'nav-group' : 'nav-group nav-end'}>

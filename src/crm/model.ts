@@ -1,21 +1,20 @@
+import { oldStages } from './oldStages.ts'
+import type { OldStage } from './oldStages.ts'
 import { getPreferences } from './preferences.ts'
 
 /**
- * Fasi commerciali in ordine di avanzamento.
- * `probability` è la probabilità tipica proposta per la fase: un valore
- * indicativo di partenza, non una statistica, che il commerciale può cambiare.
+ * Fasi commerciali in ordine di avanzamento, poi i due stati conclusivi. Nessuna
+ * propone una probabilità: la indica il commerciale.
  */
 export const stages = [
-  { id: 'nuovo-lead', label: 'Nuovo lead', probability: 5 },
-  { id: 'qualificazione', label: 'Qualificazione', probability: 10 },
-  { id: 'primo-contatto', label: 'Primo contatto', probability: 20 },
-  { id: 'appuntamento', label: 'Appuntamento fissato', probability: 30 },
-  { id: 'proposta-inviata', label: 'Proposta inviata', probability: 50 },
-  { id: 'demo-offerta', label: 'Demo/Offerta', probability: 60 },
-  { id: 'negoziazione', label: 'Negoziazione', probability: 75 },
-  { id: 'contratto', label: 'Contratto da firmare', probability: 90 },
-  { id: 'vinto', label: 'Vinto', probability: 100 },
-  { id: 'perso', label: 'Perso', probability: 0 },
+  { id: 'nuovo', label: 'Nuovo' },
+  { id: 'qualificato', label: 'Qualificato' },
+  { id: 'preventivo-da-preparare', label: 'Preventivo da preparare' },
+  { id: 'preventivo-inviato', label: 'Preventivo inviato' },
+  { id: 'contratto-da-preparare', label: 'Contratto da preparare' },
+  { id: 'contratto-inviato', label: 'Contratto inviato' },
+  { id: 'vinto', label: 'Vinto' },
+  { id: 'perso', label: 'Perso' },
 ] as const
 
 export type Stage = (typeof stages)[number]['id']
@@ -87,7 +86,12 @@ export type Contact = {
 }
 
 /** Ingresso in una fase: la permanenza finisce con l'ingresso successivo. */
-export type StageEntry = { stage: Stage; from: string }
+export type StageEntry = {
+  stage: Stage
+  from: string
+  /** Fase registrata allora, se era una di quelle usate prima delle attuali */
+  was?: OldStage
+}
 
 /**
  * Opportunità (trattativa). Prossima e ultima attività non sono campi: si
@@ -286,28 +290,31 @@ export function stageInfo(id: Stage) {
   return stages.find((stage) => stage.id === id) ?? stages[0]
 }
 
+/** Nome di un passaggio dello storico, con quello che aveva allora. */
+export function entryLabel({ stage, was }: StageEntry) {
+  const old = oldStages.find((item) => item.id === was)
+  const { label } = stageInfo(stage)
+  return old ? `${old.label} (ora ${label})` : label
+}
+
 export function isOpen({ stage }: { stage: Stage }) {
   return stage !== 'vinto' && stage !== 'perso'
 }
 
 /**
- * Cambia fase e probabilità insieme. La probabilità segue la fase finché è
- * quella tipica; se è stata personalizzata resta com'è. Vinto vale sempre 100
- * e Perso sempre 0.
+ * Cambia fase senza toccare la probabilità, che decide il commerciale. Vinto vale
+ * sempre 100 e Perso sempre 0; riaprendo una trattativa conclusa riparte da 0,
+ * perché il valore di prima della chiusura non viene conservato.
  */
 export function withStage<T extends { stage: Stage; probability: number }>(
   item: T,
   stage: Stage,
 ): T {
-  const custom =
-    isOpen(item) && item.probability !== stageInfo(item.stage).probability
+  const stays = isOpen(item) && isOpen({ stage })
   return {
     ...item,
     stage,
-    probability:
-      custom && isOpen({ stage })
-        ? item.probability
-        : stageInfo(stage).probability,
+    probability: stays ? item.probability : stage === 'vinto' ? 100 : 0,
   }
 }
 

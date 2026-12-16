@@ -6,6 +6,8 @@ import {
   activityDay,
   addDays,
   dateFromToday,
+  daysInStage,
+  entryLabel,
   formatDate,
   isLate,
   isOpen,
@@ -54,6 +56,7 @@ import {
   DATA_KEY,
   V1_KEY,
   V2_KEY,
+  V3_KEY,
   loadData,
   openData,
   saveData,
@@ -107,8 +110,8 @@ test('la migrazione dalla v1 conserva contatti e trattative e non tocca la v1', 
   assert.deepEqual(
     data.opportunities.map((item) => [item.id, item.title, item.value, item.stage, item.probability, companyName(data.companies, item.companyId)]),
     [
-      ['d1', 'Gestionale', 28000, 'negoziazione', 75, 'Officine Valdarno'],
-      ['d2', 'Sito', 700, 'qualificazione', 10, 'Ditta'],
+      ['d1', 'Gestionale', 28000, 'preventivo-inviato', 75, 'Officine Valdarno'],
+      ['d2', 'Sito', 700, 'qualificato', 10, 'Ditta'],
       ['d3', 'App', 900, 'perso', 0, 'Ditta'],
     ],
   )
@@ -135,7 +138,7 @@ test('i dati illeggibili vengono messi da parte prima di ripartire', () => {
 test('un contatto con due trattative: totali senza doppi conteggi', () => {
   let data = createDemoData()
   const before = totalValue(data.opportunities.filter(isOpen))
-  data = store.saveOpportunity(data, { ...get(data, 'd1'), id: 'nuova', title: 'Seconda', value: 5000, stage: 'qualificazione' }, null)
+  data = store.saveOpportunity(data, { ...get(data, 'd1'), id: 'nuova', title: 'Seconda', value: 5000, stage: 'qualificato' }, null)
   const mine = data.opportunities.filter((item) => item.contactId === 'c1')
   assert.equal(mine.length, 2)
   assert.equal(totalValue(mine), 33000)
@@ -149,12 +152,13 @@ test('un contatto con due trattative: totali senza doppi conteggi', () => {
   assert.equal(totalValue(data.opportunities.filter(isOpen)), before)
 })
 
-test('la probabilità segue la fase solo se non è personalizzata', () => {
-  const typical = { stage: 'qualificazione', probability: 10 } as const
-  const custom = { stage: 'qualificazione', probability: 42 } as const
-  assert.equal(withStage<Pick<Opportunity, 'stage' | 'probability'>>(typical, 'negoziazione').probability, 75)
-  assert.equal(withStage<Pick<Opportunity, 'stage' | 'probability'>>(custom, 'negoziazione').probability, 42)
-  assert.equal(withStage<Pick<Opportunity, 'stage' | 'probability'>>(custom, 'perso').probability, 0)
+test('la probabilità non cambia con la fase; vinto vale 100, perso 0 e riaprendo si riparte da 0', () => {
+  type Progress = Pick<Opportunity, 'stage' | 'probability'>
+  const item: Progress = { stage: 'qualificato', probability: 42 }
+  assert.equal(withStage(item, 'contratto-da-preparare').probability, 42)
+  assert.equal(withStage(item, 'vinto').probability, 100)
+  assert.equal(withStage(item, 'perso').probability, 0)
+  assert.equal(withStage(withStage(item, 'vinto'), 'nuovo').probability, 0)
 })
 
 test('la prossima attività si crea, si aggiorna e si elimina dalla trattativa', () => {
@@ -185,7 +189,7 @@ test('il punteggio somma i criteri, resta nei limiti e segue i dati', () => {
   assert.equal(total(), 37)
   data = store.saveOpportunity(data, { ...get(data, 'd3'), value: 25000 }, null)
   assert.equal(total(), 47)
-  data = store.changeStage(data, 'd3', 'negoziazione')
+  data = store.changeStage(data, 'd3', 'contratto-da-preparare')
   assert.equal(total(), 64)
   data = store.saveOpportunity(data, get(data, 'd3'), { title: 'Chiamare', date: dateFromToday(1) })
   assert.equal(total(), 79)
@@ -210,7 +214,8 @@ test("l'analisi ricava bisogni, obiezioni, fase e data dal testo", () => {
   assert.doesNotMatch(report.needs, /sconto/)
   assert.equal(report.interest, 'Alto')
   assert.equal(report.sentiment, 'Positivo')
-  assert.equal(report.suggestedStage, 'negoziazione')
+  // Chi discute le condizioni ha già ricevuto il preventivo.
+  assert.equal(report.suggestedStage, 'preventivo-inviato')
   assert.equal(report.followUpDate, dateFromToday(10))
   // Le obiezioni sono appunti interni.
   assert.doesNotMatch(email.body, /sconto|alto/)
@@ -226,7 +231,10 @@ test("l'analisi riconosce le negazioni e non fa retrocedere la fase", () => {
   assert.equal(lost.interest, 'Basso')
   assert.equal(lost.sentiment, 'Negativo')
 
-  assert.equal(run('Fissiamo un appuntamento in sede.').suggestedStage, 'negoziazione')
+  assert.equal(run('Fissiamo un appuntamento in sede.').suggestedStage, 'preventivo-inviato')
+  // Tra più indizi vale la fase più avanzata.
+  assert.equal(run('Vuole una demo e chiede un preventivo.', 'd3').suggestedStage, 'preventivo-da-preparare')
+  assert.equal(run('Accetta il preventivo e vuole procedere.').suggestedStage, 'contratto-da-preparare')
   assert.notEqual(run('Non ha firmato il contratto.').suggestedStage, 'vinto')
   assert.equal(run('Nessun dubbio sul progetto.').objections, '')
 
@@ -394,7 +402,7 @@ test('la data di chiusura si registra, si corregge e si azzera riaprendo', () =>
   assert.equal(get(data, 'd1').closedOn, today)
   data = store.saveOpportunity(data, { ...get(data, 'd1'), closedOn: '2026-03-10' }, null)
   assert.equal(get(data, 'd1').closedOn, '2026-03-10')
-  data = store.changeStage(data, 'd1', 'negoziazione')
+  data = store.changeStage(data, 'd1', 'contratto-da-preparare')
   assert.equal(get(data, 'd1').closedOn, null)
   data = store.changeStage(data, 'd1', 'perso')
   assert.equal(get(data, 'd1').closedOn, today)
@@ -485,8 +493,8 @@ function smallData(): CrmData {
     ...demo,
     activities: [],
     opportunities: [
-      deal('aperta1', 's1', 1000, 'negoziazione', '2025-01-10', null, 50),
-      deal('aperta2', 's2', 4000, 'qualificazione', '2025-05-10', null, 25),
+      deal('aperta1', 's1', 1000, 'contratto-da-preparare', '2025-01-10', null, 50),
+      deal('aperta2', 's2', 4000, 'qualificato', '2025-05-10', null, 25),
       deal('vinta1', 's1', 2000, 'vinto', '2025-01-01', '2025-01-31'),
       deal('vinta2', 's1', 3000, 'vinto', '2025-03-01', '2025-04-10'),
       deal('persa1', 's2', 5000, 'perso', '2025-01-01', '2025-02-20'),
@@ -495,6 +503,69 @@ function smallData(): CrmData {
 }
 const during = (kind: 'settimana' | 'mese' | 'trimestre' | 'anno' | 'intervallo', key: string) => ({ ...noFilters, period: { kind, key } })
 
+test('le otto fasi di prima diventano sei senza perdere nulla', () => {
+  const demo = createDemoData()
+  const old = (id: string, title: string, probability: number, ...path: [string, number][]) => ({
+    ...get(demo, 'd1'), id, title, probability, stage: path.at(-1)![0],
+    closedOn: path.at(-1)![0] === 'vinto' ? dateFromToday(path.at(-1)![1]) : null,
+    stageHistory: path.map(([stage, day]) => ({ stage, from: dateFromToday(day) })),
+  })
+  const opportunities = [
+    old('m1', 'Nuovo', 5, ['nuovo-lead', -40]),
+    old('m2', 'Qualificazione', 10, ['nuovo-lead', -40], ['qualificazione', -30]),
+    old('m3', 'Contatto', 20, ['nuovo-lead', -40], ['primo-contatto', -30]),
+    old('m4', 'Appuntamento', 30, ['qualificazione', -40], ['primo-contatto', -30], ['appuntamento', -3]),
+    old('m5', 'Proposta', 50, ['nuovo-lead', -40], ['proposta-inviata', -30]),
+    old('m6', 'Demo', 61, ['proposta-inviata', -40], ['demo-offerta', -30]),
+    old('m7', 'Negoziazione', 75, ['proposta-inviata', -40], ['negoziazione', -30]),
+    old('m8', 'Contratto', 90, ['negoziazione', -40], ['contratto', -30]),
+    old('m9', 'Vinta', 100, ['negoziazione', -40], ['vinto', -30]),
+    old('d10', 'Configuratore 3D', 45, ['proposta-inviata', -21], ['demo-offerta', -6]),
+    old('d11', 'Portale ordini', 75, ['proposta-inviata', -19], ['negoziazione', -5]),
+    // Stesso codice ma un'altra trattativa: vale la regola generale.
+    old('d12', 'Configuratore 3D', 45, ['demo-offerta', -6]),
+  ]
+  const call = { summary: '', needs: '', objections: '', interest: 'Alto', sentiment: 'Positivo', outcome: '', suggestedStage: 'negoziazione', nextAction: '', followUpDate: '' }
+  const activities = [{ ...demo.activities[0], id: 'ch', opportunityId: 'm7', call }]
+  const text = JSON.stringify({ version: 3, ...demo, opportunities, activities })
+  const storage = fakeStorage({ [V3_KEY]: text })
+  const { data, repairs } = openData(storage)
+
+  assert.deepEqual(repairs, [])
+  assert.equal(storage.getItem(V3_KEY), text)
+  assert.deepEqual(data.opportunities.map((item) => item.stage), [
+    'nuovo', 'qualificato', 'qualificato', 'qualificato', 'preventivo-inviato', 'preventivo-inviato', 'preventivo-inviato',
+    'contratto-inviato', 'vinto', 'preventivo-da-preparare', 'contratto-da-preparare', 'preventivo-inviato',
+  ])
+  // Cambia solo il nome della fase; lo storico ricorda quello di allora.
+  data.opportunities.forEach((item, index) => {
+    const before = opportunities[index]
+    assert.deepEqual({ ...item, stage: 0, stageHistory: 0 }, { ...before, stage: 0, stageHistory: 0 })
+    assert.deepEqual(item.stageHistory.map(({ stage, from, was }) => ({ stage: was ?? stage, from })), before.stageHistory)
+    assert.equal(item.stageHistory.at(-1)?.stage, item.stage)
+  })
+  assert.equal(entryLabel(get(data, 'd10').stageHistory[1]), 'Demo/Offerta (ora Preventivo da preparare)')
+  assert.equal(data.activities.at(-1)?.call?.suggestedStage, 'preventivo-inviato')
+  assert.equal(daysInStage(get(data, 'm7')), 30)
+
+  // Gli avanzamenti già registrati restano, anche dentro la stessa fase nuova.
+  const advanced = advancedDeals(data, { ...noFilters, period: { kind: 'intervallo', key: `${dateFromToday(-7)}/${dateFromToday(0)}` } })
+  assert.deepEqual(advanced.map((item) => item.id), ['m4', 'd10', 'd11'])
+
+  // La seconda apertura non cambia nulla, e il percorso nuovo prosegue quello vecchio.
+  const saved = storage.getItem(DATA_KEY)
+  assert.deepEqual(openData(storage), { data, repairs: [] })
+  assert.equal(storage.getItem(DATA_KEY), saved)
+  const moved = get(store.changeStage(data, 'm7', 'contratto-da-preparare'), 'm7')
+  assert.equal(moved.probability, 75)
+  assert.deepEqual(moved.stageHistory.at(-1), { stage: 'contratto-da-preparare', from: dateFromToday(0) })
+
+  // Anche i file salvati allora si leggono, con lo stesso risultato.
+  const file = readBackup(JSON.stringify({ app: 'salesflow-ai', version: 3, data: JSON.parse(text) }))
+  assert.ok(!('error' in file))
+  assert.deepEqual(file.data, data)
+})
+
 test('avanzate: contano una volta, solo se aperte e più avanti di prima', () => {
   const [a, b, c, d, e] = smallData().opportunities
   const history = (...entries: [Opportunity['stage'], string][]) => entries.map(([stage, from]) => ({ stage, from }))
@@ -502,13 +573,13 @@ test('avanzate: contano una volta, solo se aperte e più avanti di prima', () =>
     ...smallData(),
     opportunities: [
       // Due passi nella stessa settimana: una sola trattativa avanzata.
-      { ...a, stageHistory: history(['nuovo-lead', '2025-01-10'], ['qualificazione', '2025-03-04'], ['negoziazione', '2025-03-06']) },
+      { ...a, stageHistory: history(['nuovo', '2025-01-10'], ['qualificato', '2025-03-04'], ['contratto-da-preparare', '2025-03-06']) },
       // Avanti e poi indietro: alla fine non è avanzata.
-      { ...b, stageHistory: history(['qualificazione', '2025-01-10'], ['proposta-inviata', '2025-03-04'], ['qualificazione', '2025-03-07']) },
+      { ...b, stageHistory: history(['qualificato', '2025-01-10'], ['preventivo-inviato', '2025-03-04'], ['qualificato', '2025-03-07']) },
       // Vinta nella settimana: conta tra le vinte, non tra le avanzate.
-      { ...c, closedOn: '2025-03-05', stageHistory: history(['nuovo-lead', '2025-01-01'], ['vinto', '2025-03-05']) },
+      { ...c, closedOn: '2025-03-05', stageHistory: history(['nuovo', '2025-01-01'], ['vinto', '2025-03-05']) },
       // Vinta dopo: in quella settimana era ancora aperta ed è avanzata.
-      { ...d, createdOn: '2025-03-03', stageHistory: history(['nuovo-lead', '2025-03-03'], ['primo-contatto', '2025-03-09'], ['vinto', '2025-04-10']) },
+      { ...d, createdOn: '2025-03-03', stageHistory: history(['nuovo', '2025-03-03'], ['qualificato', '2025-03-09'], ['vinto', '2025-04-10']) },
       // Senza storico non si può dire.
       { ...e, stageHistory: [] },
     ],
@@ -559,7 +630,7 @@ test('i filtri per fase, stato e intervallo valgono per ogni indicatore', () => 
   assert.deepEqual([open.created, open.open, open.won, open.lost, open.successRate], [2, 2, 0, 0, null])
   const won = metricsOf(data, { ...noFilters, status: 'vinte' })
   assert.deepEqual([won.open, won.won, won.lost, won.successRate], [0, 2, 0, null])
-  const stage = metricsOf(data, { ...noFilters, stage: 'qualificazione' })
+  const stage = metricsOf(data, { ...noFilters, stage: 'qualificato' })
   assert.deepEqual([stage.open, stage.openValue, stage.weightedValue], [1, 4000, 1000])
   const range = metricsOf(data, during('intervallo', '2025-01-31/2025-02-20'))
   assert.deepEqual([range.won, range.lost, range.created], [1, 1, 0])
@@ -581,7 +652,7 @@ test("due trattative dello stesso contatto con commerciali diversi", () => {
   assert.equal(contactOf(data, 'nuovo').status, 'lead')
   assert.equal(get(data, 'o2').lossReason, 'Prezzo troppo alto')
   // Riaprendola il motivo non vale più.
-  data = store.changeStage(data, 'o2', 'negoziazione')
+  data = store.changeStage(data, 'o2', 'contratto-da-preparare')
   assert.deepEqual([get(data, 'o2').lossReason, get(data, 'o2').closedOn], ['', null])
 })
 
@@ -604,12 +675,12 @@ test('lo storico registra le fasi e corregge i ripensamenti dello stesso giorno'
   const today = dateFromToday(0)
   let data = createDemoData()
   const path = () => get(data, 'd3').stageHistory.map((entry) => entry.stage)
-  data = store.changeStage(data, 'd3', 'appuntamento')
-  assert.deepEqual(path(), ['nuovo-lead', 'qualificazione', 'appuntamento'])
+  data = store.changeStage(data, 'd3', 'preventivo-da-preparare')
+  assert.deepEqual(path(), ['nuovo', 'qualificato', 'preventivo-da-preparare'])
   assert.equal(get(data, 'd3').stageHistory.at(-1)?.from, today)
-  data = store.changeStage(data, 'd3', 'negoziazione')
-  assert.deepEqual(path(), ['nuovo-lead', 'qualificazione', 'negoziazione'])
-  data = store.changeStage(data, 'd3', 'qualificazione')
+  data = store.changeStage(data, 'd3', 'contratto-da-preparare')
+  assert.deepEqual(path(), ['nuovo', 'qualificato', 'contratto-da-preparare'])
+  data = store.changeStage(data, 'd3', 'qualificato')
   assert.deepEqual(get(data, 'd3').stageHistory, get(createDemoData(), 'd3').stageHistory)
 
   // Correggere la creazione o la chiusura aggiorna il percorso.
@@ -624,14 +695,14 @@ test('giorni medi per fase: passaggi conclusi e fase attuale', () => {
     entries.map(([stage, day]) => ({ stage, from: dateFromToday(day) }))
   const [a, b] = createDemoData().opportunities
   const report = stageReport([
-    { ...a, stage: 'vinto', value: 1, stageHistory: history(['qualificazione', -30], ['vinto', -20]) },
-    { ...b, stage: 'qualificazione', value: 500, stageHistory: history(['nuovo-lead', -26], ['qualificazione', -20]) },
+    { ...a, stage: 'vinto', value: 1, stageHistory: history(['qualificato', -30], ['vinto', -20]) },
+    { ...b, stage: 'qualificato', value: 500, stageHistory: history(['nuovo', -26], ['qualificato', -20]) },
   ])
   const row = (id: string) => report.find((item) => item.id === id)
   // 10 giorni conclusi e 20 in corso
-  assert.deepEqual([row('qualificazione')?.averageDays, row('qualificazione')?.count, row('qualificazione')?.value], [15, 1, 500])
-  assert.equal(row('nuovo-lead')?.averageDays, 6)
-  assert.equal(row('contratto')?.averageDays, null)
+  assert.deepEqual([row('qualificato')?.averageDays, row('qualificato')?.count, row('qualificato')?.value], [15, 1, 500])
+  assert.equal(row('nuovo')?.averageDays, 6)
+  assert.equal(row('contratto-inviato')?.averageDays, null)
   assert.ok(!report.some((item) => item.id === 'vinto' || item.id === 'perso'))
 })
 
@@ -721,7 +792,7 @@ test('i dati dimostrativi vecchi si completano senza toccare le modifiche', () =
     // d3 eliminata, d1 con altro valore, d2 spostata di fase
     opportunities: opportunities.slice(0, 8).filter((item) => item.id !== 'd3').map(({ id, title, contactId, company, value, stage, probability, expectedClose, closedOn }) => ({
       id, title, contactId, company, product: '', notes: '', probability, expectedClose, closedOn,
-      value: id === 'd1' ? 99 : value, stage: id === 'd2' ? 'contratto' : stage, ownerId: null, ownerInherited: true,
+      value: id === 'd1' ? 99 : value, stage: id === 'd2' ? 'contratto-inviato' : stage, ownerId: null, ownerInherited: true,
     })),
     activities: [],
     drafts: [],
@@ -733,7 +804,7 @@ test('i dati dimostrativi vecchi si completano senza toccare le modifiche', () =
   assert.equal(contactOf(data, 'c2').phone, '123')
   assert.equal(contactOf(data, 'c6').ownerId, null)
   assert.equal(get(data, 'd1').value, 99)
-  assert.equal(get(data, 'd2').stage, 'contratto')
+  assert.equal(get(data, 'd2').stage, 'contratto-inviato')
   assert.deepEqual(get(data, 'd2').stageHistory, [])
   assert.equal(get(data, 'd3'), undefined)
   assert.equal(data.opportunities.length, 22)
@@ -773,7 +844,7 @@ function useEverywhere(data: CrmData) {
 
 test('dati rovinati: la lettura li rende utilizzabili, li segnala e conserva l\'originale', () => {
   const data = createDemoData()
-  const raw = JSON.parse(JSON.stringify({ version: 3, ...data }))
+  const raw = JSON.parse(JSON.stringify({ version: 4, ...data }))
   delete raw.contacts[0].email
   delete raw.contacts[0].lastContact
   raw.contacts[1].phone = 333
@@ -783,7 +854,7 @@ test('dati rovinati: la lettura li rende utilizzabili, li segnala e conserva l\'
   raw.opportunities[1].value = '16500'
   raw.opportunities[2].stage = 'inventata'
   raw.opportunities[3].probability = 400
-  raw.opportunities[4].stageHistory = [null, { stage: 'nuovo-lead', from: 'ieri' }]
+  raw.opportunities[4].stageHistory = [null, { stage: 'nuovo', from: 'ieri' }]
   raw.opportunities[5].id = raw.opportunities[6].id
   raw.activities[0].date = null
   raw.activities[1].opportunityId = 'manca'
@@ -811,7 +882,7 @@ test('dati rovinati: la lettura li rende utilizzabili, li segnala e conserva l\'
 })
 
 test('i dati integri non vengono toccati né segnalati', () => {
-  const text = JSON.stringify({ version: 3, ...createDemoData() })
+  const text = JSON.stringify({ version: 4, ...createDemoData() })
   const storage = fakeStorage({ [DATA_KEY]: text })
   assert.deepEqual(openData(storage).repairs, [])
   assert.equal(storage.getItem(DATA_KEY), text)
@@ -844,19 +915,19 @@ test('più salvataggi di seguito si sommano', () => {
   const session = openSession(fakeStorage())
   const contact = session.current().contacts[0]
   session.update((data) => store.saveContact(data, { ...contact, role: 'Nuovo ruolo' }))
-  session.update((data) => store.changeStage(data, 'd1', 'contratto'))
+  session.update((data) => store.changeStage(data, 'd1', 'contratto-inviato'))
   assert.equal(session.current().contacts[0].role, 'Nuovo ruolo')
-  assert.equal(get(session.current(), 'd1').stage, 'contratto')
+  assert.equal(get(session.current(), 'd1').stage, 'contratto-inviato')
 })
 
 test('due schede aperte non si cancellano le modifiche', () => {
   const storage = fakeStorage()
   const [a, b] = [openSession(storage), openSession(storage)]
-  a.update((data) => store.changeStage(data, 'd1', 'contratto'))
+  a.update((data) => store.changeStage(data, 'd1', 'contratto-inviato'))
   b.update((data) => store.deleteOpportunity(data, 'd2'))
   assert.equal(a.sync(), true)
   for (const data of [a.current(), b.current(), loadData(storage)]) {
-    assert.equal(get(data, 'd1').stage, 'contratto')
+    assert.equal(get(data, 'd1').stage, 'contratto-inviato')
     assert.equal(get(data, 'd2'), undefined)
   }
   assert.equal(a.sync(), false)
@@ -945,7 +1016,7 @@ test('i file esportati prima della v3 si importano con le aziende', () => {
 
 test("un'azienda persa viene ricreata e tiene insieme contatti e trattative", () => {
   const data = createDemoData()
-  const raw = { version: 3, ...data, companies: data.companies.slice(1) }
+  const raw = { version: 4, ...data, companies: data.companies.slice(1) }
   const opened = openData(fakeStorage({ [DATA_KEY]: JSON.stringify(raw) }))
   const found = companyData(opened.data, 'az-c1')
   assert.deepEqual([found.contacts.length, found.opportunities.length], [1, 1])
@@ -1013,7 +1084,7 @@ test('archiviare conserva le vendite; chi ha uno storico non si elimina', () => 
   assert.equal(store.deleteCompany(data, 'az-c10'), data)
 
   // Riaprire una trattativa riporta entrambi tra gli attivi.
-  data = store.changeStage(data, 'd14', 'negoziazione')
+  data = store.changeStage(data, 'd14', 'contratto-da-preparare')
   assert.equal(contactOf(data, 'c10').archivedOn, null)
   assert.ok(!isArchived())
 })
@@ -1195,7 +1266,7 @@ test('Report: appuntamenti fissati e svolti del periodo, n.d. filtrando per fase
   const { booked, held, ...rest } = reportMetrics(data, week)
   assert.deepEqual([booked, held], [2, 1])
   assert.deepEqual([reportMetrics(data, { ...week, owner: 's1' }).booked, reportMetrics(data, { ...week, owner: 's1' }).held], [0, 1])
-  assert.equal(reportMetrics(data, { ...week, stage: 'negoziazione' }).booked, null)
+  assert.equal(reportMetrics(data, { ...week, stage: 'contratto-da-preparare' }).booked, null)
   // Gli altri indicatori non cambiano.
   const { booked: _booked, held: _held, ...before } = reportMetrics(start, week)
   assert.deepEqual(rest, before)
@@ -1351,7 +1422,7 @@ test('i post di esempio arrivano una volta sola e i prospect restano in una copi
   const { posts, ...old } = createDemoData()
   assert.ok(posts.length > 0 && posts.every((item) => (item.date === '') === (item.id === 'post8')))
   const prospects = [{ id: 'x', name: 'Nome Inventato' }]
-  const text = JSON.stringify({ version: 3, ...old, prospects })
+  const text = JSON.stringify({ version: 4, ...old, prospects })
   const storage = fakeStorage({ [DATA_KEY]: text })
   const opened = openData(storage)
   assert.deepEqual([opened.data, opened.repairs], [createDemoData(), []])
@@ -1361,7 +1432,7 @@ test('i post di esempio arrivano una volta sola e i prospect restano in una copi
   // Eliminati, non tornano; con dati non dimostrativi non arrivano.
   saveData(storage, { ...opened.data, posts: [] })
   assert.deepEqual(loadData(storage).posts, [])
-  const own = fakeStorage({ [DATA_KEY]: JSON.stringify({ version: 3, ...old, contacts: old.contacts.map((item) => ({ ...item, name: `Altro ${item.id}` })) }) })
+  const own = fakeStorage({ [DATA_KEY]: JSON.stringify({ version: 4, ...old, contacts: old.contacts.map((item) => ({ ...item, name: `Altro ${item.id}` })) }) })
   assert.deepEqual(loadData(own).posts, [])
   assert.equal(own.getItem(BEFORE_POSTS_KEY), null)
 })

@@ -1,4 +1,4 @@
-# SalesFlow AI
+# SalesFlow CRM
 
 Prototipo di CRM intelligente, realizzato con Vite, React e TypeScript.
 
@@ -17,10 +17,10 @@ Se PowerShell blocca `npm`, usa `npm.cmd` (per esempio `npm.cmd run dev`).
 
 ## Dati
 
-I dati stanno nel `localStorage` del browser, nella chiave `salesflow-crm-v3`:
+I dati stanno nel `localStorage` del browser, nella chiave `salesflow-crm-v4`:
 aziende, contatti, opportunità (trattative), commerciali, attività (timeline),
-appuntamenti, liste di chiamata, post per LinkedIn e bozze email. Al primo avvio i dati della versione precedente (`salesflow-crm-v2`,
-o `salesflow-crm-v1`) vengono convertiti; l'originale non viene modificato e
+appuntamenti, liste di chiamata, post per LinkedIn e bozze email. Al primo avvio i dati della versione precedente (`salesflow-crm-v3`,
+`salesflow-crm-v2` o `salesflow-crm-v1`) vengono convertiti; l'originale non viene modificato e
 resta come copia di sicurezza.
 
 All'apertura i dati vengono controllati (`src/crm/repair.ts`). Un campo rovinato non
@@ -89,21 +89,35 @@ La prossima e l'ultima attività si ricavano dalla timeline. Data di chiusura e
 storico delle fasi si registrano da soli a ogni cambio di fase; per segnare una
 trattativa persa serve il motivo. Più cambi nello stesso giorno contano come uno.
 
-| Fase | Probabilità iniziale |
-|---|---|
-| Nuovo lead | 5% |
-| Qualificazione | 10% |
-| Primo contatto | 20% |
-| Appuntamento fissato | 30% |
-| Proposta inviata | 50% |
-| Demo/Offerta | 60% |
-| Negoziazione | 75% |
-| Contratto da firmare | 90% |
-| Vinto | 100%, fissa |
-| Perso | 0%, fissa |
+Le fasi sono sei: Nuovo, Qualificato, Preventivo da preparare, Preventivo
+inviato, Contratto da preparare, Contratto inviato. Vinto e Perso sono stati
+conclusivi: in Trattative si vedono con i filtri Vinte e Perse, non come colonne.
 
-Sono valori indicativi, non statistiche. La probabilità si può cambiare a mano:
-da quel momento non segue più la fase, finché la trattativa non si chiude.
+La probabilità la decide chi segue la trattativa: cambiare fase non la modifica.
+Vinto vale sempre 100% e Perso 0%. Riaprendo una trattativa conclusa dall'elenco
+la probabilità riparte da 0%, perché quella di prima non viene conservata.
+
+### Fasi precedenti
+
+Fino alla versione 3 dei dati le fasi aperte erano otto. All'apertura vengono
+convertite (`src/crm/oldStages.ts`); i dati di prima restano in `salesflow-crm-v3`.
+
+| Fase di prima | Fase attuale |
+|---|---|
+| Nuovo lead | Nuovo |
+| Qualificazione, Primo contatto, Appuntamento fissato | Qualificato |
+| Proposta inviata, Demo/Offerta, Negoziazione | Preventivo inviato |
+| Contratto da firmare | Contratto inviato |
+
+Due trattative dimostrative seguono la loro prossima attività: Configuratore 3D è
+in Preventivo da preparare e Portale ordini in Contratto da preparare.
+
+- Valori, probabilità, date e motivi di perdita non cambiano.
+- Lo storico conserva ogni passaggio con il nome di allora e quello attuale. I
+  giorni nella fase attuale partono dall'ultimo passaggio registrato.
+- Gli avanzamenti tra fasi di prima si contano ancora nel loro ordine.
+- Nei giorni medi per fase ogni passaggio di prima conta da solo, anche quando due
+  di seguito appartengono oggi alla stessa fase.
 
 ## Performance
 
@@ -238,7 +252,7 @@ scelta di progetto, non derivano da dati storici. Alta da 70, media da 40.
 |---|---|
 | Ultimo contatto | entro 7 giorni 25, entro 21 giorni 12, oltre 0 |
 | Valore delle trattative aperte | da 20.000 € 25, da 5.000 € 15, sopra zero 8, nessuna 0 |
-| Avanzamento della fase | Nuovo lead 0, Qualificazione 5, Primo contatto 8, Appuntamento fissato 12, Proposta inviata 16, Demo/Offerta 18, Negoziazione 22, Contratto da firmare 25 |
+| Avanzamento della fase | Nuovo 0, Qualificato 5, Preventivo da preparare 12, Preventivo inviato 16, Contratto da preparare 22, Contratto inviato 25 |
 | Provenienza | Passaparola 10, Sito web, Evento, LinkedIn o Upwork 5, Contatto a freddo 0 |
 | Prossima attività | pianificata da oggi in poi 15, solo scaduta 5, nessuna 0 |
 

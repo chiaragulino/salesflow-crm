@@ -2,7 +2,7 @@ import type { Score } from '../crm/scoring.ts'
 
 export function ScoreDetails({ score }: { score: Score }) {
   return (
-    <section className="score">
+    <section className="detail score">
       <h3>
         Punteggio: {score.total} su {score.max} ({score.level.toLowerCase()})
       </h3>

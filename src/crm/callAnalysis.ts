@@ -51,8 +51,8 @@ const rules: Rule[] = [
   },
   {
     outcome: 'Pronto a procedere',
-    nextAction: 'Inviare il contratto da firmare',
-    stage: 'contratto',
+    nextAction: 'Preparare e inviare il contratto',
+    stage: 'contratto-da-preparare',
     pattern:
       /pront[oaie] a firmare|accetta(?:to|no)? (?:la proposta|l'offerta|il preventivo)|(?:invi|mand|prepar)\w* il contratto|(?:vuole|vogliono|vorrebbe) procedere|confermat?o? l'ordine/g,
     email: 'Come prossimo passo le farò avere la documentazione per procedere.',
@@ -60,39 +60,39 @@ const rules: Rule[] = [
   {
     outcome: 'Condizioni in discussione',
     nextAction: 'Preparare una risposta sulle condizioni richieste',
-    stage: 'negoziazione',
+    stage: 'preventivo-inviato',
     pattern: /\bsconto|negozia|trattare|condizioni (?:economiche|di pagamento)|clausol/g,
     email: 'Sto verificando i punti emersi sulle condizioni e le darò un riscontro a breve.',
   },
   {
-    outcome: 'Demo richiesta o concordata',
-    nextAction: 'Organizzare la demo',
-    stage: 'demo-offerta',
-    pattern: /\bdemo\b|dimostrazione|prova gratuita/g,
-    email: 'Vorrei organizzare con lei una demo: quali giorni e orari le sono più comodi?',
-  },
-  {
     outcome: 'Proposta in valutazione',
     nextAction: 'Chiedere un riscontro sulla proposta',
-    stage: 'proposta-inviata',
+    stage: 'preventivo-inviato',
     pattern:
       /(?:proposta|offerta|preventivo) (?:gia )?inviat|(?:inviato|mandato|ricevuto|letto|visto|valutato|valutando) (?:\w+ ){0,2}(?:proposta|offerta|preventivo)/g,
     email: 'Se ci sono aspetti della proposta da chiarire o modificare, sono a disposizione.',
   },
   {
-    outcome: 'Appuntamento da confermare',
-    nextAction: "Confermare l'appuntamento",
-    stage: 'appuntamento',
-    pattern: /appuntamento|\bincontro\b|incontrarci|riunione|ci vediamo/g,
-    email: 'Vorrei confermare con lei il nostro prossimo incontro: mi indica giorno e orario che preferisce?',
-  },
-  {
     outcome: 'Proposta richiesta',
     nextAction: 'Preparare e inviare la proposta',
-    stage: 'primo-contatto',
+    stage: 'preventivo-da-preparare',
     pattern:
       /(?:chied\w*|chiest\w*|vuole|vogliono|vorre\w*|attende|attendono|aspetta\w*|prepar\w*|invi(?:are|ero|eremo|o)|mand(?:are|ero|eremo|o)) (?:\w+ ){0,3}(?:proposta|offerta|preventivo)/g,
     email: 'Sto preparando la proposta e gliela farò avere appena pronta.',
+  },
+  {
+    outcome: 'Demo richiesta o concordata',
+    nextAction: 'Organizzare la demo',
+    stage: 'qualificato',
+    pattern: /\bdemo\b|dimostrazione|prova gratuita/g,
+    email: 'Vorrei organizzare con lei una demo: quali giorni e orari le sono più comodi?',
+  },
+  {
+    outcome: 'Appuntamento da confermare',
+    nextAction: "Confermare l'appuntamento",
+    stage: 'qualificato',
+    pattern: /appuntamento|\bincontro\b|incontrarci|riunione|ci vediamo/g,
+    email: 'Vorrei confermare con lei il nostro prossimo incontro: mi indica giorno e orario che preferisce?',
   },
   {
     outcome: 'Da richiamare',
@@ -106,7 +106,7 @@ const rules: Rule[] = [
 const defaultRule: Omit<Rule, 'pattern'> = {
   outcome: 'Informazioni raccolte',
   nextAction: 'Ricontattare per approfondire le esigenze',
-  stage: 'primo-contatto',
+  stage: 'qualificato',
   email: 'Se nel frattempo ha domande o informazioni da aggiungere, mi scriva pure.',
 }
 
@@ -328,7 +328,7 @@ function suggestStage(
   }
   if (rule.stage === null) {
     return {
-      stage: current ?? 'nuovo-lead',
+      stage: current ?? stages[0].id,
       reason: 'La chiamata non contiene elementi per cambiare fase.',
     }
   }

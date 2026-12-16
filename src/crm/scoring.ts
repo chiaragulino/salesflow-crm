@@ -38,14 +38,12 @@ const HIGH_VALUE = 20_000
 const MEDIUM_VALUE = 5_000
 
 const stagePoints: Record<Stage, number> = {
-  'nuovo-lead': 0,
-  qualificazione: 5,
-  'primo-contatto': 8,
-  appuntamento: 12,
-  'proposta-inviata': 16,
-  'demo-offerta': 18,
-  negoziazione: 22,
-  contratto: MAX_STAGE,
+  nuovo: 0,
+  qualificato: 5,
+  'preventivo-da-preparare': 12,
+  'preventivo-inviato': 16,
+  'contratto-da-preparare': 22,
+  'contratto-inviato': MAX_STAGE,
   vinto: 0,
   perso: 0,
 }

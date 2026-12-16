@@ -154,7 +154,7 @@ export function ReportTeam({
 
 function Cells({ metrics, strong }: { metrics: ReportMetrics; strong?: boolean }) {
   return columns.map((column) => (
-    <td key={column.key} className="number">
+    <td key={column.key} className="number" data-label={column.label}>
       {strong ? <strong>{column.format(metrics)}</strong> : column.format(metrics)}
       {column.count && <small> ({column.count(metrics)})</small>}
     </td>

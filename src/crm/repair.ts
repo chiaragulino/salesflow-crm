@@ -1,5 +1,5 @@
 import { newCompany } from './companies.ts'
-import { callOutcomes, contactStatuses, sources, stageInfo, stages } from './model.ts'
+import { callOutcomes, contactStatuses, sources, stages } from './model.ts'
 import type { Company } from './model.ts'
 import { postGoals, postKinds, postPillars, postStatuses } from './posts.ts'
 
@@ -145,13 +145,13 @@ export function repair(raw: Raw, note: Note): Raw {
     const title = required(item.title, 'Trattativa da completare', 'Trattativa', 'nome')
     const where = `Trattativa "${title}"`
     checkOwner(item, where)
-    const stage = isStage(item.stage) ? item.stage : 'nuovo-lead'
-    if (stage !== item.stage) note(`${where}: fase non valida, impostata Nuovo lead`)
+    const stage = isStage(item.stage) ? item.stage : stages[0].id
+    if (stage !== item.stage) note(`${where}: fase non valida, impostata ${stages[0].label}`)
     const value = typeof item.value === 'string' ? parseFloat(item.value) : item.value
     if (!Number.isFinite(value)) note(`${where}: valore da completare`)
     const probability = Number.isFinite(item.probability)
       ? Math.min(100, Math.max(0, item.probability as number))
-      : stageInfo(stage as Parameters<typeof stageInfo>[0]).probability
+      : stage === 'vinto' ? 100 : 0
     if (probability !== item.probability) {
       note(`${where}: probabilità non valida, impostata al ${probability}%`)
     }
@@ -240,7 +240,7 @@ export function repair(raw: Raw, note: Note): Raw {
         interest: interest ? call.interest : 'Medio',
         sentiment: sentiment ? call.sentiment : 'Neutro',
         outcome: text(call.outcome),
-        suggestedStage: isStage(call.suggestedStage) ? call.suggestedStage : 'nuovo-lead',
+        suggestedStage: isStage(call.suggestedStage) ? call.suggestedStage : stages[0].id,
         nextAction: text(call.nextAction),
         followUpDate: isDate(call.followUpDate) ? call.followUpDate : '',
         notes: text(call.notes),

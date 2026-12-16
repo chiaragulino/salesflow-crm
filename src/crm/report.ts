@@ -2,7 +2,8 @@ import { metricsOf, selectDeals } from './analytics.ts'
 import type { Filters } from './analytics.ts'
 import { countAppointments } from './appointments.ts'
 import { addDays, dateFromToday, isOpen, stages, totalValue } from './model.ts'
-import type { CrmData, Opportunity, Stage } from './model.ts'
+import type { CrmData, Opportunity, StageEntry } from './model.ts'
+import { oldStages } from './oldStages.ts'
 import { ALL_TIME, periodRange, periodsSince } from './periods.ts'
 import type { Period } from './periods.ts'
 
@@ -11,9 +12,22 @@ import type { Period } from './periods.ts'
  * analytics.ts; qui ci sono solo quelli nuovi, descritti nel README.
  */
 
-/** Fase in cui era una trattativa alla fine di un giorno; null se non si sa. */
-function stageOn({ stageHistory }: Opportunity, date: string): Stage | null {
-  return stageHistory.findLast((entry) => entry.from <= date)?.stage ?? null
+/** Passaggio in corso alla fine di un giorno; undefined se non si sa. */
+function entryOn({ stageHistory }: Opportunity, date: string) {
+  return stageHistory.findLast((entry) => entry.from <= date)
+}
+
+/**
+ * true se `end` è una fase più avanti di `start`. Due passaggi registrati con le
+ * fasi di prima si confrontano in quell'ordine: gli avanzamenti già contati
+ * restano tali anche se oggi le due fasi sono diventate una sola.
+ */
+function isFurther(start: StageEntry, end: StageEntry) {
+  const order = (list: readonly { id: string }[], id: string) =>
+    list.findIndex((item) => item.id === id)
+  return start.was && end.was
+    ? order(oldStages, end.was) > order(oldStages, start.was)
+    : order(stages, end.stage) > order(stages, start.stage)
 }
 
 /**
@@ -24,17 +38,16 @@ function stageOn({ stageHistory }: Opportunity, date: string): Stage | null {
  */
 export function advancedDeals(data: CrmData, filters: Filters) {
   const { from, to } = periodRange(filters.period)
-  const order = (stage: Stage) => stages.findIndex((item) => item.id === stage)
   return selectDeals(data, { ...filters, period: ALL_TIME }).all.filter((deal) => {
     const start =
-      (from && stageOn(deal, addDays(from, -1))) || deal.stageHistory[0]?.stage
-    const end = stageOn(deal, to)
+      (from && entryOn(deal, addDays(from, -1))) || deal.stageHistory[0]
+    const end = entryOn(deal, to)
     return (
       !!start &&
       !!end &&
-      isOpen({ stage: start }) &&
-      isOpen({ stage: end }) &&
-      order(end) > order(start)
+      isOpen(start) &&
+      isOpen(end) &&
+      isFurther(start, end)
     )
   })
 }
