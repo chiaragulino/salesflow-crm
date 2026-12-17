@@ -8,7 +8,6 @@ import {
   ownerName,
   stages,
   totalValue,
-  weightedValue,
 } from '../crm/model.ts'
 import type { Opportunity, Stage } from '../crm/model.ts'
 import { companyName } from '../crm/companies.ts'
@@ -43,11 +42,6 @@ export function Pipeline({ crm }: { crm: Crm }) {
       label: 'Pipeline aperta',
       value: formatEuro(totalValue(open)),
       note: `${open.length} ${open.length === 1 ? 'trattativa' : 'trattative'}`,
-    },
-    {
-      label: 'Pipeline ponderata',
-      value: formatEuro(weightedValue(open)),
-      note: 'Valore × probabilità',
     },
     { label: 'Vinte', value: formatEuro(totalValue(inView('vinto'))), note: 'Da sempre' },
     { label: 'Perse', value: formatEuro(totalValue(inView('perso'))), note: 'Da sempre' },

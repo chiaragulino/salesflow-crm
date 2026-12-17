@@ -100,11 +100,6 @@ export function Report({ crm }: { crm: Crm }) {
           <dd className="note">{deals(metrics.open)}</dd>
         </div>
         <div>
-          <dt>Pipeline ponderata</dt>
-          <dd>{formatEuro(metrics.weightedValue)}</dd>
-          <dd className="note">Valore × probabilità di ogni trattativa</dd>
-        </div>
-        <div>
           <dt>Valore medio</dt>
           <dd>{formatEuro(metrics.averageValue)}</dd>
           <dd className="note">Aperte, più vinte e perse del periodo</dd>
