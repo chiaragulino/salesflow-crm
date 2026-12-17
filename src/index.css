@@ -112,6 +112,27 @@ body {
   color: #ffffff;
 }
 
+.demo-tag {
+  display: block;
+  width: fit-content;
+  margin-top: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--nav-active);
+  font-size: var(--size-tiny);
+  letter-spacing: 0.04em;
+}
+
+.demo-info {
+  max-width: 760px;
+  margin-top: 24px;
+}
+
+.demo-info ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
 nav {
   display: flex;
   flex: 1;
@@ -1986,6 +2007,12 @@ a.button:hover {
     margin: 0;
     padding: 0 8px 8px;
     border: 0;
+  }
+
+  .demo-tag {
+    display: inline-block;
+    margin: 0 0 0 8px;
+    vertical-align: 2px;
   }
 
   nav a[aria-current='page'] {

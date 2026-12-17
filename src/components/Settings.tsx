@@ -48,7 +48,21 @@ export function Settings({ crm, area }: { crm: Crm; area: string }) {
       ) : (
         <SalesPreferences />
       )}
+      <DemoInfo />
     </>
+  )
+}
+
+function DemoInfo() {
+  return (
+    <section className="card demo-info" aria-labelledby="demo-title">
+      <h2 id="demo-title">Versione dimostrativa</h2>
+      <ul>
+        <li>Dati aziendali e contatti fittizi.</li>
+        <li>Accesso singolo, senza autenticazione.</li>
+        <li>I dati vengono salvati localmente nel browser utilizzato.</li>
+      </ul>
+    </section>
   )
 }
 

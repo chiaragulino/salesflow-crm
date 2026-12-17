@@ -219,6 +219,10 @@ export function Today({ crm }: { crm: Crm }) {
         <AttentionRules />
       </section>
 
+      <p className="hint">
+        Ambiente dimostrativo: utilizza esclusivamente dati di esempio.
+      </p>
+
       {opened?.type === 'contact' && (
         <ContactDialog
           key={opened.id}
